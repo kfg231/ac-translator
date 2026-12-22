@@ -75,3 +75,25 @@ def save_api_key(provider: str, base_url: str, key: str) -> None:
         keyring.delete_password(APP_NAME, _account(provider, base_url))
     except PasswordDeleteError:
         pass
+
+
+def delete_all_api_keys() -> int:
+    """このアプリが保存した API キーをすべて消して、件数を返す。他のアプリの資格情報には触れない。"""
+    from win32ctypes.pywin32 import pywintypes, win32cred
+
+    try:
+        credentials = win32cred.CredEnumerate(None, 0)
+    except pywintypes.error as e:
+        if e.winerror == 1168:  # 資格情報が1件もない
+            return 0
+        raise
+    # keyring の保存名は APP_NAME か "接続先@APP_NAME"
+    targets = [
+        c["TargetName"]
+        for c in credentials
+        if c["Type"] == win32cred.CRED_TYPE_GENERIC
+        and (c["TargetName"] == APP_NAME or c["TargetName"].endswith("@" + APP_NAME))
+    ]
+    for target in targets:
+        win32cred.CredDelete(target, win32cred.CRED_TYPE_GENERIC)
+    return len(targets)

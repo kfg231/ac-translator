@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
 
 from ..core.project import find_game_dir, find_language_mods
 from ..llm.client import ANTHROPIC, OPENAI, Client, normalize_base_url
-from ..settings import Settings, load_api_key, save_api_key
+from ..settings import Settings, delete_all_api_keys, load_api_key, save_api_key
 from .workers import Worker
 from ..i18n import AUTO, ENGLISH, JA, T
 
@@ -86,7 +86,8 @@ class SettingsTab(QWidget):
         self.test_button = QPushButton(T("接続テスト"))
         form.addRow(T("方式"), self.provider)
         form.addRow("Base URL", self.base_url)
-        form.addRow(T("API キー"), self.api_key)
+        self.delete_keys_button = QPushButton(T("保存済みの API キーをすべて削除"))
+        form.addRow(T("API キー"), _with_button(self.api_key, self.delete_keys_button))
         form.addRow(T("モデル"), _with_button(self.model, self.fetch_button))
         self.status = QLabel()
         self.status.setWordWrap(True)
@@ -171,6 +172,7 @@ class SettingsTab(QWidget):
         self.test_button.clicked.connect(self._test)
         self.save_button.clicked.connect(self.save)
         self.reset_button.clicked.connect(self._reset)
+        self.delete_keys_button.clicked.connect(self._delete_keys)
         self.provider.currentIndexChanged.connect(self._load_key)
         self.base_url.editingFinished.connect(self._load_key)
         if not self.game.text():
@@ -255,11 +257,29 @@ class SettingsTab(QWidget):
         if self._worker is not None:
             self._worker.wait()
 
+    def _delete_keys(self) -> None:
+        answer = QMessageBox.question(
+            self,
+            T("保存済みの API キーをすべて削除"),
+            T("このアプリが Windows の資格情報マネージャーに保存した API キーを、接続先を問わずすべて削除します。\n元に戻せません。\n\n削除しますか?"),
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No,
+        )
+        if answer != QMessageBox.Yes:
+            return
+        try:
+            count = delete_all_api_keys()
+        except Exception as e:
+            self.status.setText(T("APIキーを削除できません: {0}").format(e))
+            return
+        self.api_key.setText("")  # 残すと「保存して読み込み」でまた保存される
+        self.status.setText(T("保存済みの API キーを {0} 件削除しました。").format(count))
+
     def _reset(self) -> None:
         answer = QMessageBox.question(
             self,
             T("設定をデフォルトに戻す"),
-            T("設定画面のすべての項目(フォルダ、接続、翻訳の設定、追加の指示、用語集)を初期値に戻します。\n保存済みの API キーは削除しません。「保存して読み込み」を押すまで保存されません。\n\n戻しますか?"),
+            T("表示言語、フォルダ、翻訳の設定、追加の指示、用語集を初期値に戻します。\n接続の設定(方式、Base URL、API キー、モデル)は変えません。「保存して読み込み」を押すまで保存されません。\n\n戻しますか?"),
             QMessageBox.Yes | QMessageBox.No,
             QMessageBox.No,
         )
@@ -267,18 +287,12 @@ class SettingsTab(QWidget):
             self.show_defaults()
 
     def show_defaults(self) -> None:
-        """画面の値だけを初期値にする。"""
+        """画面の値だけを初期値にする。接続の設定はそのまま。"""
         d = Settings()
         self.ui_language.setCurrentIndex(self.ui_language.findData(d.ui_language))
         self.game.setText(d.game_dir)
         self._detect()
         self.mod.setCurrentText(d.mod_dir or self.mod.itemText(0))
-        self.api_key.setText("")  # setText は isModified を戻すので、保存済みキーを読み直せる
-        self.base_url.setText(d.base_url)
-        self.provider.setCurrentIndex(self.provider.findData(d.provider))
-        self.model.clear()
-        self.model.setCurrentText(d.model)
-        self._load_key()
         self.concurrency.setValue(d.concurrency)
         self.rpm.setValue(d.rpm)
         self.batch_size.setValue(d.batch_size)

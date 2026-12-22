@@ -32,7 +32,10 @@ with "表示言語 / Language" at the top of the **Settings** tab (takes effect 
 | Batch size | 40 | Maximum entries per request |
 | Max source characters per request | 3000 | An entry is never cut; a longer one is sent on its own |
 
-"Reset settings to defaults" resets the fields on screen (nothing is saved until "Save and load"; API keys are kept).
+"Reset settings to defaults" resets everything except the connection settings (API type, Base URL, API key, model).
+Nothing is saved until "Save and load".
+
+"Delete all saved API keys" removes every key this app stored in Windows Credential Manager, for all servers.
 
 The target language is read from the mod's `Ancient/Language/<iso>/Index.art`.
 The tool translates from English, so English cannot be the target.
