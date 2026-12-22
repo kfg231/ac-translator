@@ -12,7 +12,7 @@ from pathlib import Path
 
 from ..settings import data_dir
 from .loc_file import LocError, LocFile
-from .project import game_version, source_files
+from .project import ProjectError, game_version, source_files
 
 ADDED = "added"
 CHANGED = "changed"
@@ -56,6 +56,8 @@ def snapshots_dir() -> Path:
 
 
 def read_current(game_dir: Path) -> Snapshot:
+    if not (Path(game_dir) / "version.txt").is_file():
+        raise ProjectError("ゲームのデータフォルダではありません。設定を確認してください")
     files = {rel: p.read_bytes() for rel, p in source_files(Path(game_dir)).items()}
     version = game_version(Path(game_dir))
     return Snapshot("現在のゲーム", version, "", "full", files=files)

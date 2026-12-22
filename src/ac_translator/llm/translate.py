@@ -123,6 +123,36 @@ class Translator:
         self.summary.cancelled = self.cancel.is_set()
         return self.summary
 
+    def repair(self, items: list[Item]) -> Summary:
+        """要確認の項目を、壊れた訳とエラー理由を渡して直し直す。"""
+        self._total = len(items)
+        self.progress(0, self._total)
+        try:
+            self._build_glossary()
+            self._phase([[[item]] for item in items], self._repair_one)
+        except Cancelled:
+            pass
+        self.summary.cancelled = self.cancel.is_set()
+        return self.summary
+
+    def _repair_one(self, groups: list[list[Item]]) -> None:
+        item = groups[0][0]
+        if self.cancel.is_set():
+            raise Cancelled
+        try:
+            for _ in range(max(1, self.max_repairs)):
+                reply = self._ask([self._repair_payload(item)], "Your translation was rejected. Fix it.").get("1")
+                if reply is None or self.project.set_translation(item, reply).ok:
+                    break
+            if item.state != S_PENDING and item.kind == CODE:
+                self._strings_only(item)
+        except LLMError as e:
+            if e.fatal:
+                raise
+            self._fail(groups, str(e))
+            return
+        self._count([item], "done" if item.state == S_PENDING else "review")
+
     def _batches(self, groups: list[list[Item]]) -> list[list[list[Item]]]:
         out: list[list[list[Item]]] = []
         current: list[list[Item]] = []
@@ -138,12 +168,12 @@ class Translator:
             out.append(current)
         return out
 
-    def _phase(self, batches: list[list[list[Item]]]) -> None:
+    def _phase(self, batches: list[list[list[Item]]], work: Callable | None = None) -> None:
         if not batches or self.cancel.is_set():
             return
         fatal: LLMError | None = None
         with ThreadPoolExecutor(self.concurrency) as pool:
-            futures = [pool.submit(self._batch, b) for b in batches]
+            futures = [pool.submit(work or self._batch, b) for b in batches]
             for future in as_completed(futures):
                 try:
                     future.result()

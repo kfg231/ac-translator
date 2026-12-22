@@ -298,6 +298,9 @@ class Project:
                     item.errors = rec.errors or result.errors
                 else:
                     item.state = S_PENDING
+        elif rec and not translated and rec.source_hash == h and self.check(item, rec.text).ok:
+            # 復元などで mod 側が未翻訳に戻っても、訳し直さずに適用できるようにする
+            item.text, item.state = rec.text, S_PENDING
         elif item.target is None:
             item.state = S_NEW
         elif not translated:

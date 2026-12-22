@@ -130,6 +130,9 @@ def test_apply_restore(dirs, store):
 
     apply.restore(p, result.backup)
     assert target.read_bytes() == original
+    # 訳は残るので、訳し直さずに再適用できる
+    restored = _by_key(_project(dirs, store))["./Fame"]
+    assert (restored.state, restored.text) == ("pending", "名声: %lu")
 
 
 def test_external_change_is_not_overwritten(dirs, store):
