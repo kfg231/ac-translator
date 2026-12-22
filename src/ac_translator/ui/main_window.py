@@ -39,7 +39,6 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(T("Ancient Cities AI翻訳"))
         self.resize(1280, 820)
         self.settings = Settings.load()
-        self.language_choice = self.settings.ui_language
         self.store = Store(data_dir() / "translations.db")
         self.project: Project | None = None
         self.worker: Worker | None = None
@@ -116,7 +115,7 @@ class MainWindow(QMainWindow):
             panel.save_requested.connect(self._save_item)
             panel.discard_requested.connect(self._discard_item)
         self.diff_tab.translate_requested.connect(self._show_changes)
-        self.settings_tab.saved.connect(self._settings_saved)
+        self.settings_tab.saved.connect(self.load_project)
 
         self.diff_tab.reload_versions()
         self._set_busy(False)
@@ -237,17 +236,6 @@ class MainWindow(QMainWindow):
                 QMessageBox.warning(self, T("読めないファイル"), "\n".join(project.problems[:20]))
 
         self._start(work, done, T("読み込み中…"))
-
-    def _settings_saved(self) -> None:
-        if self.settings.ui_language != self.language_choice:
-            self.language_choice = self.settings.ui_language
-            # 切り替え前後のどちらでも読めるように併記する
-            QMessageBox.information(
-                self,
-                "Language",
-                "表示言語は、次に起動したときに切り替わります。\nThe language changes the next time you start the app.",
-            )
-        self.load_project()
 
     # --- 翻訳 ----------------------------------------------------------------
 

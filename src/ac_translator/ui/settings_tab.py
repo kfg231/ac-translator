@@ -48,6 +48,7 @@ class SettingsTab(QWidget):
         self._worker: Worker | None = None
 
         # 表示言語(どちらの言語の利用者にも分かるように併記する)
+        settings_language = settings.ui_language  # 起動時の値。保存で settings は書き換わる
         self.ui_language = QComboBox()
         for label, code in (("自動 / Auto", AUTO), ("日本語", JA), ("English", ENGLISH)):
             self.ui_language.addItem(label, code)
@@ -126,6 +127,16 @@ class SettingsTab(QWidget):
         inner = QVBoxLayout(content)
         language_row = QFormLayout()
         language_row.addRow("表示言語 / Language", self.ui_language)
+        # 切り替え前後のどちらでも読めるように併記する
+        self.language_note = QLabel(
+            "表示言語は、次に起動したときに切り替わります。\nThe language changes the next time you start the app."
+        )
+        self.language_note.hide()
+        # 起動時の設定と違う間だけ出す(保存後も、再起動するまで出し続ける)
+        self.ui_language.currentIndexChanged.connect(
+            lambda: self.language_note.setVisible(self.ui_language.currentData() != settings_language)
+        )
+        language_row.addRow("", self.language_note)
         inner.addLayout(language_row)
         for group in (paths, conn, trans):
             inner.addWidget(group)
