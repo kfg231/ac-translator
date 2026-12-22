@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 from ..core import snapshot
 from ..core.snapshot import ADDED, CHANGE_LABELS, CHANGED
 from .workers import Worker
+from ..i18n import T
 
 CURRENT = "__current__"
 
@@ -40,24 +41,24 @@ class DiffTab(QWidget):
 
         top = QHBoxLayout()
         self.old_box, self.new_box = QComboBox(), QComboBox()
-        for title, box in (("旧版", self.old_box), ("新版", self.new_box)):
+        for title, box in ((T("旧版"), self.old_box), (T("新版"), self.new_box)):
             label = QLabel(title)
             label.setBuddy(box)
             box.setMinimumWidth(160)
             top.addWidget(label)
             top.addWidget(box)
-        self.compare_button = QPushButton("比較")
-        self.save_button = QPushButton("現在の版を保存")
-        self.import_button = QPushButton("UG TransLoc のファイルを取り込む…")
+        self.compare_button = QPushButton(T("比較"))
+        self.save_button = QPushButton(T("現在の版を保存"))
+        self.import_button = QPushButton(T("UG TransLoc のファイルを取り込む…"))
         top.addWidget(self.compare_button)
         top.addStretch(1)
         top.addWidget(self.save_button)
         top.addWidget(self.import_button)
 
-        self.summary = QLabel("版を選んで「比較」を押してください。")
+        self.summary = QLabel(T("版を選んで「比較」を押してください。"))
         self.summary.setWordWrap(True)
         self.tree = QTreeWidget()
-        self.tree.setHeaderLabels(["ファイル / キー", "種類", "語数"])
+        self.tree.setHeaderLabels([T("ファイル / キー"), T("種類"), T("語数")])
         self.tree.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.tree.header().setSectionResizeMode(0, QHeaderView.Stretch)
         self.tree.header().setStretchLastSection(False)
@@ -66,7 +67,7 @@ class DiffTab(QWidget):
         pl = QHBoxLayout(panes)
         pl.setContentsMargins(0, 0, 0, 0)
         self.old_text, self.new_text = QPlainTextEdit(readOnly=True), QPlainTextEdit(readOnly=True)
-        for title, box in (("旧英文", self.old_text), ("新英文", self.new_text)):
+        for title, box in ((T("旧英文"), self.old_text), (T("新英文"), self.new_text)):
             col = QVBoxLayout()
             label = QLabel(title)
             label.setBuddy(box)
@@ -81,8 +82,8 @@ class DiffTab(QWidget):
         split.setChildrenCollapsible(False)
 
         bottom = QHBoxLayout()
-        self.send_button = QPushButton("変更分を翻訳タブに表示")
-        self.send_button.setToolTip("新規と変更の項目を翻訳タブに絞り込みます。行を選んでいればその分だけ")
+        self.send_button = QPushButton(T("変更分を翻訳タブに表示"))
+        self.send_button.setToolTip(T("新規と変更の項目を翻訳タブに絞り込みます。行を選んでいればその分だけ"))
         self.send_button.setEnabled(False)
         bottom.addStretch(1)
         bottom.addWidget(self.send_button)
@@ -108,7 +109,7 @@ class DiffTab(QWidget):
             self.old_box.addItem(s.label, s.name)
             if s.kind == "full":
                 self.new_box.addItem(s.label, s.name)
-        self.new_box.addItem("現在のゲーム", CURRENT)
+        self.new_box.addItem(T("現在のゲーム"), CURRENT)
         # 既定は「直前に保存した版」と「現在のゲーム」
         previous = shots[-2].name if len(shots) > 1 else (shots[-1].name if shots else None)
         for box, keep, default in ((self.old_box, old, previous), (self.new_box, new, CURRENT)):
@@ -120,7 +121,7 @@ class DiffTab(QWidget):
             b.setEnabled(False)
         self._worker = Worker(work, self)
         self._worker.succeeded.connect(done)
-        self._worker.failed.connect(lambda m: QMessageBox.warning(self, "更新差分", m))
+        self._worker.failed.connect(lambda m: QMessageBox.warning(self, T("更新差分"), m))
         self._worker.finished.connect(
             lambda: [b.setEnabled(True) for b in (self.compare_button, self.save_button, self.import_button)]
         )
@@ -133,7 +134,7 @@ class DiffTab(QWidget):
     def compare(self) -> None:
         old, new = self.old_box.currentData(), self.new_box.currentData()
         if old is None:
-            QMessageBox.information(self, "更新差分", "保存した版がありません。「現在の版を保存」を押してください。")
+            QMessageBox.information(self, T("更新差分"), T("保存した版がありません。「現在の版を保存」を押してください。"))
             return
         game = self.game_dir()
 
@@ -154,9 +155,9 @@ class DiffTab(QWidget):
             files.setdefault(c.file, []).append(c)
         for name, group in files.items():
             words = sum(c.words for c in group)
-            top = QTreeWidgetItem([name, f"{len(group)} 件", str(words) if words else ""])
+            top = QTreeWidgetItem([name, T("{0} 件").format(len(group)), str(words) if words else ""])
             for c in group:
-                child = QTreeWidgetItem([c.key or "(ファイル)", CHANGE_LABELS[c.kind], str(c.words) if c.words else ""])
+                child = QTreeWidgetItem([c.key or T("(ファイル)"), T(CHANGE_LABELS[c.kind]), str(c.words) if c.words else ""])
                 child.setData(0, Qt.UserRole, c)
                 top.addChild(child)
             self.tree.addTopLevelItem(top)
@@ -164,10 +165,10 @@ class DiffTab(QWidget):
         self.tree.resizeColumnToContents(1)
         counts = {k: sum(c.kind == k for c in changes) for k in CHANGE_LABELS}
         if changes:
-            text = " / ".join(f"{CHANGE_LABELS[k]} {n}" for k, n in counts.items() if n)
-            self.summary.setText(f"{len(files)} ファイル: {text} / 翻訳する語数 {sum(c.words for c in changes)}")
+            text = " / ".join(f"{T(CHANGE_LABELS[k])} {n}" for k, n in counts.items() if n)
+            self.summary.setText(T("{0} ファイル: {1} / 翻訳する語数 {2}").format(len(files), text, sum((c.words for c in changes))))
         else:
-            self.summary.setText("違いはありません。")
+            self.summary.setText(T("違いはありません。"))
         self.send_button.setEnabled(bool(counts[ADDED] or counts[CHANGED]))
 
     def _show(self, node, _previous=None) -> None:
@@ -179,7 +180,7 @@ class DiffTab(QWidget):
         if change.old is not None:
             self.old_text.setPlainText(change.old)
         elif change.kind != ADDED:
-            self.old_text.setPlainText("(UG TransLoc の保存ファイルはハッシュだけのため、旧英文は表示できません)")
+            self.old_text.setPlainText(T("(UG TransLoc の保存ファイルはハッシュだけのため、旧英文は表示できません)"))
         self.new_text.setPlainText(change.new or "")
 
     def _send(self) -> None:
@@ -197,19 +198,19 @@ class DiffTab(QWidget):
         def done(result):
             shot, created = result
             self.reload_versions()
-            state = "保存しました" if created else "同じ内容が保存済みです"
+            state = T("保存しました") if created else T("同じ内容が保存済みです")
             self.summary.setText(f"{state}: {shot.name}")
 
         self._run(lambda _: snapshot.save_snapshot(game), done)
 
     def _import(self) -> None:
-        paths, _ = QFileDialog.getOpenFileNames(self, "UG TransLoc の保存ファイル(Ancient_Cities_*)")
+        paths, _ = QFileDialog.getOpenFileNames(self, T("UG TransLoc の保存ファイル(Ancient_Cities_*)"))
         if not paths:
             return
 
         def done(shots):
             self.reload_versions()
             self.old_box.setCurrentIndex(self.old_box.findData(shots[-1].name))
-            self.summary.setText(f"{len(shots)} 件を取り込みました。「比較」を押してください。")
+            self.summary.setText(T("{0} 件を取り込みました。「比較」を押してください。").format(len(shots)))
 
         self._run(lambda _: [snapshot.import_ug(Path(p)) for p in paths], done)

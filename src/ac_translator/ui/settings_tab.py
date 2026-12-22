@@ -26,6 +26,7 @@ from ..core.project import find_game_dir, find_language_mods
 from ..llm.client import ANTHROPIC, OPENAI, Client, normalize_base_url
 from ..settings import Settings, load_api_key, save_api_key
 from .workers import Worker
+from ..i18n import AUTO, ENGLISH, JA, T
 
 
 def _with_button(widget: QWidget, *buttons: QPushButton) -> QWidget:
@@ -46,64 +47,70 @@ class SettingsTab(QWidget):
         self.settings = settings
         self._worker: Worker | None = None
 
+        # 表示言語(どちらの言語の利用者にも分かるように併記する)
+        self.ui_language = QComboBox()
+        for label, code in (("自動 / Auto", AUTO), ("日本語", JA), ("English", ENGLISH)):
+            self.ui_language.addItem(label, code)
+        self.ui_language.setCurrentIndex(max(self.ui_language.findData(settings.ui_language), 0))
+
         # フォルダ
-        paths = QGroupBox("フォルダ")
+        paths = QGroupBox(T("フォルダ"))
         form = QFormLayout(paths)
         self.game = QLineEdit(settings.game_dir)
         self.mod = QComboBox(editable=True)
         self.mod.addItems([str(p) for p in find_language_mods()])
         self.mod.setCurrentText(settings.mod_dir or self.mod.itemText(0))
-        game_browse, game_detect, mod_browse = QPushButton("参照…"), QPushButton("自動検出"), QPushButton("参照…")
-        form.addRow("ゲームのデータ(…\\Ancient\\Data\\Ancient)", _with_button(self.game, game_detect, game_browse))
-        form.addRow("翻訳 mod", _with_button(self.mod, mod_browse))
-        self.language = QLabel("未読み込み")
-        form.addRow("翻訳先の言語", self.language)
+        game_browse, game_detect, mod_browse = QPushButton(T("参照…")), QPushButton(T("自動検出")), QPushButton(T("参照…"))
+        form.addRow(T("ゲームのデータ(…\\Ancient\\Data\\Ancient)"), _with_button(self.game, game_detect, game_browse))
+        form.addRow(T("翻訳 mod"), _with_button(self.mod, mod_browse))
+        self.language = QLabel(T("未読み込み"))
+        form.addRow(T("翻訳先の言語"), self.language)
 
         # 接続
-        conn = QGroupBox("LLM への接続")
+        conn = QGroupBox(T("LLM への接続"))
         form = QFormLayout(conn)
         self.provider = QComboBox()
-        self.provider.addItem("OpenAI 互換", OPENAI)
-        self.provider.addItem("Anthropic 互換", ANTHROPIC)
+        self.provider.addItem(T("OpenAI 互換"), OPENAI)
+        self.provider.addItem(T("Anthropic 互換"), ANTHROPIC)
         self.provider.setCurrentIndex(max(self.provider.findData(settings.provider), 0))
         self.base_url = QLineEdit(settings.base_url)
-        self.base_url.setPlaceholderText("例: https://api.openai.com  (/v1 は省略できます)")
+        self.base_url.setPlaceholderText(T("例: https://api.openai.com  (/v1 は省略できます)"))
         self.api_key = QLineEdit()
         self.api_key.setEchoMode(QLineEdit.Password)
-        self.api_key.setPlaceholderText("Windows の資格情報マネージャーに保存します")
+        self.api_key.setPlaceholderText(T("Windows の資格情報マネージャーに保存します"))
         self.model = QComboBox(editable=True)
         self.model.setCurrentText(settings.model)
-        self.fetch_button = QPushButton("モデル一覧を取得")
-        self.test_button = QPushButton("接続テスト")
-        form.addRow("方式", self.provider)
+        self.fetch_button = QPushButton(T("モデル一覧を取得"))
+        self.test_button = QPushButton(T("接続テスト"))
+        form.addRow(T("方式"), self.provider)
         form.addRow("Base URL", self.base_url)
-        form.addRow("API キー", self.api_key)
-        form.addRow("モデル", _with_button(self.model, self.fetch_button))
+        form.addRow(T("API キー"), self.api_key)
+        form.addRow(T("モデル"), _with_button(self.model, self.fetch_button))
         self.status = QLabel()
         self.status.setWordWrap(True)
         form.addRow(self.test_button, self.status)
 
         # 翻訳
-        trans = QGroupBox("翻訳")
+        trans = QGroupBox(T("翻訳"))
         form = QFormLayout(trans)
         self.concurrency = QSpinBox(minimum=1, maximum=32, value=settings.concurrency)
         self.batch_chars = QSpinBox(minimum=200, maximum=40000, singleStep=500, value=settings.batch_chars)
         self.max_repairs = QSpinBox(minimum=0, maximum=10, value=settings.max_repairs)
         self.instructions = QPlainTextEdit(settings.instructions)
-        self.instructions.setPlaceholderText("例: 説明文は「です・ます」調にする")
+        self.instructions.setPlaceholderText(T("例: 説明文は「です・ます」調にする"))
         self.instructions.setMaximumHeight(90)
         self.instructions.setTabChangesFocus(True)
-        form.addRow("同時に送る数", self.concurrency)
-        form.addRow("1回に送る原文の文字数", self.batch_chars)
-        form.addRow("自動修正の回数", self.max_repairs)
-        form.addRow("追加の指示", self.instructions)
+        form.addRow(T("同時に送る数"), self.concurrency)
+        form.addRow(T("1回に送る原文の文字数"), self.batch_chars)
+        form.addRow(T("自動修正の回数"), self.max_repairs)
+        form.addRow(T("追加の指示"), self.instructions)
         self.glossary = QTableWidget(0, 2)
-        self.glossary.setHorizontalHeaderLabels(["英語", "訳語"])
+        self.glossary.setHorizontalHeaderLabels([T("英語"), T("訳語")])
         self.glossary.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.glossary.setMinimumHeight(140)
         for en, tr in settings.glossary:
             self._add_term(en, tr)
-        add, remove = QPushButton("行を追加"), QPushButton("選択行を削除")
+        add, remove = QPushButton(T("行を追加")), QPushButton(T("選択行を削除"))
         box = QWidget()
         col = QVBoxLayout(box)
         col.setContentsMargins(0, 0, 0, 0)
@@ -113,17 +120,20 @@ class SettingsTab(QWidget):
         row.addWidget(remove)
         row.addStretch(1)
         col.addLayout(row)
-        form.addRow("用語集", box)
+        form.addRow(T("用語集"), box)
 
         content = QWidget()
         inner = QVBoxLayout(content)
+        language_row = QFormLayout()
+        language_row.addRow("表示言語 / Language", self.ui_language)
+        inner.addLayout(language_row)
         for group in (paths, conn, trans):
             inner.addWidget(group)
         inner.addStretch(1)
         scroll = QScrollArea(widgetResizable=True)
         scroll.setWidget(content)
 
-        self.save_button = QPushButton("保存して読み込み")
+        self.save_button = QPushButton(T("保存して読み込み"))
         bottom = QHBoxLayout()
         bottom.addStretch(1)
         bottom.addWidget(self.save_button)
@@ -151,7 +161,7 @@ class SettingsTab(QWidget):
             self.game.setText(str(found))
 
     def _browse(self, setter, current: str) -> None:
-        path = QFileDialog.getExistingDirectory(self, "フォルダを選択", current)
+        path = QFileDialog.getExistingDirectory(self, T("フォルダを選択"), current)
         if path:
             setter(path)
 
@@ -172,7 +182,7 @@ class SettingsTab(QWidget):
         try:
             self.api_key.setText(load_api_key(self.provider.currentData(), self._url()))
         except Exception as e:
-            self.status.setText(f"APIキーを読み込めません: {e}")
+            self.status.setText(T("APIキーを読み込めません: {0}").format(e))
 
     def _url(self) -> str:
         return normalize_base_url(self.base_url.text())
@@ -199,7 +209,7 @@ class SettingsTab(QWidget):
         client.attempts = 2
         self._worker = Worker(lambda _: call(client), self)
         self._worker.succeeded.connect(done)
-        self._worker.failed.connect(lambda m: self.status.setText(f"失敗: {m}"))
+        self._worker.failed.connect(lambda m: self.status.setText(T("失敗: {0}").format(m)))
         self._worker.finished.connect(client.close)
         self._worker.finished.connect(lambda: self.fetch_button.setEnabled(True))
         self._worker.finished.connect(lambda: self.test_button.setEnabled(True))
@@ -211,12 +221,12 @@ class SettingsTab(QWidget):
             self.model.clear()
             self.model.addItems(models)
             self.model.setCurrentText(current or (models[0] if models else ""))
-            self.status.setText(f"モデルを {len(models)} 件取得しました。")
+            self.status.setText(T("モデルを {0} 件取得しました。").format(len(models)))
 
-        self._connect("モデル一覧を取得中…", lambda c: c.list_models(), done)
+        self._connect(T("モデル一覧を取得中…"), lambda c: c.list_models(), done)
 
     def _test(self) -> None:
-        self._connect("接続を確認中…", lambda c: c.test(), self.status.setText)
+        self._connect(T("接続を確認中…"), lambda c: c.test(), self.status.setText)
 
     def wait(self) -> None:
         if self._worker is not None:
@@ -224,6 +234,7 @@ class SettingsTab(QWidget):
 
     def apply_to_settings(self) -> None:
         s = self.settings
+        s.ui_language = self.ui_language.currentData()
         s.game_dir = self.game.text().strip()
         s.mod_dir = self.mod.currentText().strip()
         s.provider = self.provider.currentData()
@@ -245,6 +256,6 @@ class SettingsTab(QWidget):
                 save_api_key(self.settings.provider, self._url(), self.api_key.text().strip())
                 self.api_key.setModified(False)
         except Exception as e:
-            self.status.setText(f"保存できません: {e}")
+            self.status.setText(T("保存できません: {0}").format(e))
             return
         self.saved.emit()

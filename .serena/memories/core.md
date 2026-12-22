@@ -12,6 +12,11 @@ Ancient Cities の翻訳modをLLMで翻訳する GUI (Python 3.13 + PySide6-Esse
 - LLMにキーは渡さない(短いIDと値だけ)。
 - PySide6 と PySide6-Essentials を混在させない(片方を外すとDLLが欠ける。`uv sync --reinstall-package pyside6-essentials` で直る)。
 
+## 表示言語
+- 画面とメッセージの文字列は日本語で `T("…{0}…").format(x)` (定数は `N_()`、表示側で `T()`)。英語は `i18n_en.py` に追加。漏れは tests/test_i18n.py が落ちる。
+- 言語は起動時に決定(設定 ui_language / 環境変数 ACTRANSLATOR_LANG)。f-string は使えない。
+- LLM へは短い原文(3語以下)にだけ context(ファイルとキー)を添える。
+
 ## コマンド
 - `uv run pytest` (test_real_files はインストール済みゲームを読み取り専用で使用)
 - `uv run pyinstaller --noconfirm --clean ac-translator.spec`

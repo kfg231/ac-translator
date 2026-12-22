@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 
 from ..core.classify import KIND_LABELS
 from ..core.project import NEEDS_TRANSLATION, S_EMPTY, S_PENDING, S_REVIEW, S_TRANSLATED, STATE_LABELS, Item
+from ..i18n import N_, T
 
 # 明暗どちらの配色でも読める中間色。状態は文字でも表示する
 STATE_COLORS = {S_TRANSLATED: "#2e9d57", S_PENDING: "#3b82c4", S_REVIEW: "#d64545", "outdated": "#b7791f"}
@@ -33,7 +34,7 @@ def one_line(text: str) -> str:
 
 
 class ItemModel(QAbstractTableModel):
-    HEADERS = ("状態", "種別", "ファイル", "キー", "原文", "訳文", "エラー・注意")
+    HEADERS = (N_("状態"), N_("種別"), N_("ファイル"), N_("キー"), N_("原文"), N_("訳文"), N_("エラー・注意"))
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -57,7 +58,7 @@ class ItemModel(QAbstractTableModel):
 
     def headerData(self, section, orientation, role=Qt.DisplayRole):
         if role == Qt.DisplayRole and orientation == Qt.Horizontal:
-            return self.HEADERS[section]
+            return T(self.HEADERS[section])
         return None
 
     def data(self, index, role=Qt.DisplayRole):
@@ -65,8 +66,8 @@ class ItemModel(QAbstractTableModel):
         col = index.column()
         if role == Qt.DisplayRole:
             return (
-                STATE_LABELS[item.state],
-                KIND_LABELS[item.kind],
+                T(STATE_LABELS[item.state]),
+                T(KIND_LABELS[item.kind]),
                 item.file,
                 item.key,
                 one_line(item.source),
@@ -130,20 +131,20 @@ class ItemPanel(QWidget):
 
         top = QHBoxLayout()
         self.state_box = QComboBox()
-        self.state_box.addItem("すべての状態", None)
-        self.state_box.addItem("要翻訳(新規・未翻訳・要更新)", NEEDS)
+        self.state_box.addItem(T("すべての状態"), None)
+        self.state_box.addItem(T("要翻訳(新規・未翻訳・要更新)"), NEEDS)
         for key, label in STATE_LABELS.items():
-            self.state_box.addItem(label, key)
+            self.state_box.addItem(T(label), key)
         self.kind_box = QComboBox()
-        self.kind_box.addItem("すべての種別", None)
+        self.kind_box.addItem(T("すべての種別"), None)
         for key, label in KIND_LABELS.items():
-            self.kind_box.addItem(label, key)
-        self.search = QLineEdit(placeholderText="ファイル、キー、原文、訳文を検索 (Ctrl+F)")
+            self.kind_box.addItem(T(label), key)
+        self.search = QLineEdit(placeholderText=T("ファイル、キー、原文、訳文を検索 (Ctrl+F)"))
         self.search.setClearButtonEnabled(True)
-        self.search.setAccessibleName("検索")
-        self.state_box.setAccessibleName("状態の絞り込み")
-        self.kind_box.setAccessibleName("種別の絞り込み")
-        self.id_reset = QPushButton("差分の絞り込みを解除")
+        self.search.setAccessibleName(T("検索"))
+        self.state_box.setAccessibleName(T("状態の絞り込み"))
+        self.kind_box.setAccessibleName(T("種別の絞り込み"))
+        self.id_reset = QPushButton(T("差分の絞り込みを解除"))
         self.id_reset.hide()
         self.count = QLabel()
         if fixed_state is None:
@@ -165,7 +166,7 @@ class ItemPanel(QWidget):
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.Interactive)
         header.setStretchLastSection(True)
-        for col, width in enumerate((80, 60, 170, 170, 260, 260)):
+        for col, width in enumerate((105, 60, 170, 170, 260, 260)):
             self.table.setColumnWidth(col, width)
         if fixed_state is None:
             self.table.hideColumn(6)
@@ -176,7 +177,7 @@ class ItemPanel(QWidget):
         panes = QHBoxLayout()
         self.source = QPlainTextEdit(readOnly=True)
         self.target = QPlainTextEdit()
-        for title, box in (("原文(英語)", self.source), ("訳文", self.target)):
+        for title, box in ((T("原文(英語)"), self.source), (T("訳文"), self.target)):
             col = QVBoxLayout()
             label = QLabel(title)
             label.setBuddy(box)
@@ -190,9 +191,9 @@ class ItemPanel(QWidget):
         self.message.setTextInteractionFlags(Qt.TextSelectableByMouse)
         row = QHBoxLayout()
         row.addWidget(self.message, 1)
-        self.discard_button = QPushButton("候補を破棄")
-        self.discard_button.setToolTip("未適用の訳を捨てて、mod の現在の内容に戻します")
-        self.save_button = QPushButton("保存して検査 (Ctrl+S)")
+        self.discard_button = QPushButton(T("候補を破棄"))
+        self.discard_button.setToolTip(T("未適用の訳を捨てて、mod の現在の内容に戻します"))
+        self.save_button = QPushButton(T("保存して検査 (Ctrl+S)"))
         row.addWidget(self.discard_button)
         row.addWidget(self.save_button)
         el.addLayout(row)
@@ -225,7 +226,7 @@ class ItemPanel(QWidget):
         self._update_count()
 
     def _update_count(self) -> None:
-        self.count.setText(f"{self.proxy.rowCount()} 件")
+        self.count.setText(T("{0} 件").format(self.proxy.rowCount()))
         self.filtered.emit()
 
     def show_ids(self, ids: set[tuple[str, str]] | None) -> None:
@@ -265,9 +266,9 @@ class ItemPanel(QWidget):
         self.target.setPlainText(item.text if item else "")
         self.target.document().setModified(False)
         if item is None:
-            self.message.setText("行を選ぶと原文と訳文を表示します。")
+            self.message.setText(T("行を選ぶと原文と訳文を表示します。"))
         else:
-            lines = [f"エラー: {e}" for e in item.errors] + [f"注意: {w}" for w in item.warnings]
+            lines = [T("エラー: {0}").format(e) for e in item.errors] + [T("注意: {0}").format(w) for w in item.warnings]
             self.message.setText("\n".join(lines))
         self._update_buttons()
 

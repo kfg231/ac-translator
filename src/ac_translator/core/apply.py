@@ -11,6 +11,7 @@ from ..settings import data_dir
 from .loc_file import Entry, LocError, LocFile, write_atomic
 from .project import S_PENDING, Item, Project, ProjectError, digest
 from .store import APPLIED, Record, text_hash
+from ..i18n import T
 
 
 @dataclass
@@ -29,9 +30,9 @@ def backups_dir() -> Path:
 def _guard(project: Project, path: Path) -> None:
     real = path.resolve()
     if not real.is_relative_to(project.mod_dir.resolve()):
-        raise ProjectError(f"modフォルダの外には書き込みません: {path}")
+        raise ProjectError(T("modフォルダの外には書き込みません: {0}").format(path))
     if real.is_relative_to(project.game_dir.resolve()):
-        raise ProjectError(f"ゲーム本体のフォルダには書き込みません: {path}")
+        raise ProjectError(T("ゲーム本体のフォルダには書き込みません: {0}").format(path))
 
 
 class Backup:
@@ -73,7 +74,7 @@ def restore(project: Project, backup: Path) -> int:
     """バックアップの状態に戻す。戻す前の状態も別のバックアップに残す。"""
     manifest = json.loads((backup / "manifest.json").read_text(encoding="utf-8"))
     if manifest["mod"].lower() != str(project.mod_dir.resolve()).lower():
-        raise ProjectError("別のmodのバックアップです")
+        raise ProjectError(T("別のmodのバックアップです"))
     current = Backup(project.mod_dir)
     plan = []
     for f in manifest["files"]:
@@ -156,7 +157,7 @@ def apply_translations(project: Project, items: list[Item], force: bool = False)
                     path.unlink(missing_ok=True)
                 else:
                     write_atomic(path, original)
-                result.failed.append(f"{rel}: 書き込み後の確認に失敗したため元に戻しました")
+                result.failed.append(T("{0}: 書き込み後の確認に失敗したため元に戻しました").format(rel))
                 continue
         except (LocError, OSError, KeyError) as e:
             result.failed.append(f"{rel}: {e}")

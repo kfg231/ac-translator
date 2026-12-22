@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from ..i18n import T
 
 _TOKEN = re.compile(
     r"""
@@ -87,14 +88,14 @@ def bracket_error(tokens: list[Token]) -> str | None:
         if t.kind != "punct":
             continue
         if t.text in ('"', "'"):
-            return "引用符が閉じていません"
+            return T("引用符が閉じていません")
         if t.text in pairs.values():
             stack.append(t.text)
         elif t.text in pairs:
             if not stack or stack.pop() != pairs[t.text]:
-                return f"対応する開き括弧のない '{t.text}' があります"
+                return T("対応する開き括弧のない '{0}' があります").format(t.text)
     if stack:
-        return f"'{stack[-1]}' が閉じていません"
+        return T("'{0}' が閉じていません").format(stack[-1])
     return None
 
 
@@ -110,7 +111,7 @@ def missing_semicolon(tokens: list[Token]) -> str | None:
                 depth -= 1
                 if depth == 0:
                     if j + 1 >= len(tokens) or tokens[j + 1].text != ";":
-                        return f"{t.text}(...) の後に ';' がありません"
+                        return T("{0}(...) の後に ';' がありません").format(t.text)
                     break
     return None
 
@@ -131,15 +132,15 @@ def check(source: str, text: str, header_ids: set[str]) -> list[str]:
         errors.append(err)
 
     if declarations(src) != declarations(out):
-        want = ", ".join(f"{f}({v})" for f, v in declarations(src)) or "なし"
-        errors.append(f"Param 宣言は内容も順序も原文のままにしてください (原文: {want})")
+        want = ", ".join(f"{f}({v})" for f, v in declarations(src)) or T("なし")
+        errors.append(T("Param 宣言は内容も順序も原文のままにしてください (原文: {0})").format(want))
 
     src_ids = {t.text for t in src if t.kind == "ident"}
     out_ids = {t.text for t in out if t.kind == "ident"}
     # 文字列の外の L は接頭辞ではなく識別子として現れる
     unknown = out_ids - src_ids - header_ids - _BUILTINS
     if unknown:
-        errors.append("使えない識別子があります: " + ", ".join(sorted(unknown)))
+        errors.append(T("使えない識別子があります: ") + ", ".join(sorted(unknown)))
 
     declared = {v for _, v in declarations(src)}
     count = {}
@@ -162,18 +163,18 @@ def check(source: str, text: str, header_ids: set[str]) -> list[str]:
             out_count[t.text] = out_count.get(t.text, 0) + 1
     missing = {v for v in used if out_count.get(v, 0) < (2 if v in declared else 1)}
     if missing:
-        errors.append("原文で使っている変数がありません: " + ", ".join(sorted(missing)))
+        errors.append(T("原文で使っている変数がありません: ") + ", ".join(sorted(missing)))
 
     for word in CONTROL:
         a = sum(1 for t in src if t.text == word)
         b = sum(1 for t in out if t.text == word)
         if a != b:
-            errors.append(f"'{word}' の数が違います (原文 {a} / 訳 {b})")
+            errors.append(T("'{0}' の数が違います (原文 {1} / 訳 {2})").format(word, a, b))
 
     src_strings = [t for t in src if t.kind == "string"]
     if src_strings and all(t.text.startswith("L") for t in src_strings):
         if any(t.kind == "string" and not t.text.startswith("L") for t in out):
-            errors.append('文字列は L"..." の形にしてください')
+            errors.append(T("文字列は L\"...\" の形にしてください"))
 
     err = missing_semicolon(out)
     if err:

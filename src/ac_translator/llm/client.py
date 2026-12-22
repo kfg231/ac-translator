@@ -6,6 +6,7 @@ import re
 import threading
 
 import httpx
+from ..i18n import T
 
 OPENAI = "openai"
 ANTHROPIC = "anthropic"
@@ -54,11 +55,11 @@ class Client:
         cancel: threading.Event | None = None,
     ):
         if provider not in (OPENAI, ANTHROPIC):
-            raise LLMError(f"未対応の接続方式です: {provider}")
+            raise LLMError(T("未対応の接続方式です: {0}").format(provider))
         self.provider = provider
         self.base_url = normalize_base_url(base_url)
         if not self.base_url.startswith(("http://", "https://")):
-            raise LLMError("Base URL は http:// か https:// で始めてください")
+            raise LLMError(T("Base URL は http:// か https:// で始めてください"))
         self.model = model
         self.attempts = attempts
         self.backoff = backoff
@@ -88,15 +89,15 @@ class Client:
             try:
                 r = self._http.request(method, url, **kwargs)
             except httpx.HTTPError as e:
-                error = LLMError(self._redact(f"通信に失敗しました: {type(e).__name__}: {e}"))
+                error = LLMError(self._redact(T("通信に失敗しました: {0}: {1}").format(type(e).__name__, e)))
             else:
                 if r.is_success:
                     try:
                         data = r.json()
                     except ValueError:
-                        raise LLMError("応答が JSON ではありません。Base URL を確認してください", 404) from None
+                        raise LLMError(T("応答が JSON ではありません。Base URL を確認してください"), 404) from None
                     if not isinstance(data, dict):
-                        raise LLMError("想定外の応答です")
+                        raise LLMError(T("想定外の応答です"))
                     return data
                 error = LLMError(self._redact(f"HTTP {r.status_code}: {r.text[:500]}"), r.status_code)
                 if r.status_code not in RETRY_STATUS:
@@ -125,7 +126,7 @@ class Client:
 
     def complete(self, system: str, user: str) -> str:
         if not self.model:
-            raise LLMError("モデルが選ばれていません", 400)
+            raise LLMError(T("モデルが選ばれていません"), 400)
         messages = [{"role": "user", "content": user}]
         try:
             if self.provider == ANTHROPIC:
@@ -134,23 +135,23 @@ class Client:
                 reason = data.get("stop_reason")
                 text = "".join(b.get("text", "") for b in data["content"] if b.get("type") == "text")
                 if reason == "max_tokens":
-                    raise Truncated("出力が上限で打ち切られました")
+                    raise Truncated(T("出力が上限で打ち切られました"))
                 if reason == "refusal":
-                    raise LLMError("モデルが応答を拒否しました")
+                    raise LLMError(T("モデルが応答を拒否しました"))
             else:
                 body = {"model": self.model, "messages": [{"role": "system", "content": system}, *messages]}
                 data = self._request("POST", "/chat/completions", json=body)
                 choice = data["choices"][0]
                 if choice.get("finish_reason") == "length":
-                    raise Truncated("出力が上限で打ち切られました")
+                    raise Truncated(T("出力が上限で打ち切られました"))
                 text = choice["message"].get("content") or ""
         except (KeyError, IndexError, TypeError, AttributeError):
-            raise LLMError("応答の形式が想定と違います。接続方式を確認してください") from None
+            raise LLMError(T("応答の形式が想定と違います。接続方式を確認してください")) from None
         return text
 
     def test(self) -> str:
         """モデルを指定していれば短い応答を1回もらって確認する。"""
         if not self.model:
-            return f"接続できました。モデル {len(self.list_models())} 件"
+            return T("接続できました。モデル {0} 件").format(len(self.list_models()))
         reply = self.complete("Reply briefly.", "Say OK.")
-        return f"接続できました。応答: {reply.strip()[:40]!r}"
+        return T("接続できました。応答: {0!r}").format(reply.strip()[:40])

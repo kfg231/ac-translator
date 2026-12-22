@@ -13,12 +13,13 @@ from pathlib import Path
 from ..settings import data_dir
 from .loc_file import LocError, LocFile
 from .project import ProjectError, game_version, source_files
+from ..i18n import N_, T
 
 ADDED = "added"
 CHANGED = "changed"
 REMOVED = "removed"
 EOL_ONLY = "eol"
-CHANGE_LABELS = {ADDED: "新規", CHANGED: "変更", REMOVED: "削除", EOL_ONLY: "改行のみ"}
+CHANGE_LABELS = {ADDED: N_("新規"), CHANGED: N_("変更"), REMOVED: N_("削除"), EOL_ONLY: N_("改行のみ")}
 
 
 @dataclass
@@ -47,7 +48,7 @@ class Snapshot:
 
     @property
     def label(self) -> str:
-        suffix = "(UGハッシュ)" if self.kind == "ug" else ""
+        suffix = T("(UGハッシュ)") if self.kind == "ug" else ""
         return f"{self.name}{suffix}"
 
 
@@ -57,10 +58,10 @@ def snapshots_dir() -> Path:
 
 def read_current(game_dir: Path) -> Snapshot:
     if not (Path(game_dir) / "version.txt").is_file():
-        raise ProjectError("ゲームのデータフォルダではありません。設定を確認してください")
+        raise ProjectError(T("ゲームのデータフォルダではありません。設定を確認してください"))
     files = {rel: p.read_bytes() for rel, p in source_files(Path(game_dir)).items()}
     version = game_version(Path(game_dir))
-    return Snapshot("現在のゲーム", version, "", "full", files=files)
+    return Snapshot(T("現在のゲーム"), version, "", "full", files=files)
 
 
 def _digest(files: dict[str, bytes]) -> str:
@@ -151,7 +152,7 @@ def parse_ug(path: Path) -> tuple[dict[str, str], dict[str, dict[str, str]]]:
     current = None
     for name, md5 in zip(lines[0::2], lines[1::2]):
         if not _MD5.match(md5.strip()):
-            raise LocError("UG TransLoc の保存ファイルではありません")
+            raise LocError(T("UG TransLoc の保存ファイルではありません"))
         if name.lower().endswith(".en.loc"):
             current = name.replace("\\", "/").lstrip("/")[: -len(".en.loc")]
             files[current] = md5.strip().upper()
@@ -159,7 +160,7 @@ def parse_ug(path: Path) -> tuple[dict[str, str], dict[str, dict[str, str]]]:
         elif current is not None:
             keys[current][name] = md5.strip().upper()
     if not files:
-        raise LocError("UG TransLoc の保存ファイルではありません")
+        raise LocError(T("UG TransLoc の保存ファイルではありません"))
     return files, keys
 
 
@@ -197,7 +198,7 @@ def diff(old: Snapshot, new: Snapshot) -> list[Change]:
     """old から new への変更。old は UG 形式でもよい(旧英文は None)。"""
     load(old), load(new)
     if new.kind != "full":
-        raise ValueError("比較先には英語原文のある版を選んでください")
+        raise ValueError(T("比較先には英語原文のある版を選んでください"))
     changes: list[Change] = []
     new_by = {r.lower(): r for r in new.files}
     old_names = old.files if old.kind == "full" else old.file_md5

@@ -1,0 +1,68 @@
+# AC Translator
+
+[日本語](README.md)
+
+A GUI tool that translates Ancient Cities language mods with an LLM without breaking keys or scripts.
+After a game update it can translate only what changed (it includes the diff features of UG TransLoc).
+
+The interface is available in English and Japanese. It follows the Windows display language; you can change it
+with "表示言語 / Language" at the top of the **Settings** tab (takes effect on the next start).
+
+## Run
+
+- Packaged: `dist/ACTranslator/ACTranslator.exe`
+- From source: `uv sync`, then `uv run ac-translator`
+
+## Usage
+
+1. In **Settings**, check the game data folder (detected from Steam) and the translation mod.
+2. Choose the API type (OpenAI-compatible / Anthropic-compatible), enter the Base URL and API key, press
+   "Fetch models", pick a model, then "Save and load".
+3. In **Translate**, select a few rows and press "Translate selected" to check quality and cost.
+4. "Apply" writes into the mod. Restart the game and check the text and `Log.txt`.
+5. If all is well, use "Translate what's needed" for the rest.
+
+The target language is read from the mod's `Ancient/Language/<iso>/Index.art`.
+The tool translates from English, so English cannot be the target.
+
+### After a game update
+
+The current English text is saved per version every time the tool loads the game.
+
+- **Update diff** compares versions and shows new, changed and removed entries with old and new English.
+- Entries whose source changed become "Outdated" and are included in "Translate what's needed".
+- Keys that no longer exist in the source can be deleted from "Removed keys…".
+- UG TransLoc `Ancient_Cities_*` files can be imported (they only hold hashes, so no old English is shown).
+
+## Safety
+
+- Only translations that pass the checks are applied; the others stay in **Needs review**.
+  - Text: type, count and order of `%lu`-style specifiers
+  - Noun: gender / countability values and line count
+  - Script: brackets, quotes, `Param*` declarations, allowed identifiers, missing variables,
+    number of control statements, `;`
+- A backup is made before writing; "Restore…" brings it back.
+- Files changed outside the app are not overwritten without asking.
+- Nothing is written into the game folder.
+- Keys are never written by the LLM. It receives short ids and values; for short strings (3 words or fewer)
+  it also receives the file and key as read-only context.
+
+The script checks are simplified and do not guarantee that the script compiles in the game.
+
+## Data location
+
+`%APPDATA%\ACTranslator\` (override with `ACTRANSLATOR_HOME`): `settings.json`, `translations.db`,
+`snapshots\`, `backups\`. API keys are stored in Windows Credential Manager.
+
+## Development
+
+```
+uv run pytest
+uv run pyinstaller --noconfirm --clean ac-translator.spec
+```
+
+UI strings are written in Japanese as `T("…")`; add the English text to `src/ac_translator/i18n_en.py`.
+`tests/test_i18n.py` fails if any string is missing.
+
+Out of scope: publishing to the Workshop, editing `Mod.zip`, creating a new language mod,
+changing `Language.h` automatically.

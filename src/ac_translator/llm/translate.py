@@ -13,6 +13,7 @@ from ..core import code
 from ..core.classify import CODE, EMPTY, NAMES, NOUN, TEXT, enum_positions
 from ..core.project import S_PENDING, S_TRANSLATED, Item, Project
 from .client import Cancelled, Client, LLMError, Truncated
+from ..i18n import T
 
 MAX_BATCH_ITEMS = 40
 ID_RETRIES = 2
@@ -239,7 +240,7 @@ class Translator:
         for i, group in enumerate(groups):
             text = replies.get(str(i + 1))
             if text is None:
-                self._fail([group], "応答にこの項目がありませんでした")
+                self._fail([group], T("応答にこの項目がありませんでした"))
                 continue
             try:
                 self._accept(group, text)

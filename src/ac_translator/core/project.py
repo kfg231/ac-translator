@@ -14,6 +14,7 @@ from .classify import CODE, EMPTY, NOUN, classify
 from .loc_file import LocError, LocFile
 from .store import APPLIED, CANDIDATE, REVIEW, Record, Store, text_hash
 from .validate import Result, validate
+from ..i18n import N_, T
 
 GAME_SUBDIR = Path("steamapps/common/Ancient Cities/Ancient/Data/Ancient")
 
@@ -27,13 +28,13 @@ S_REVIEW = "review"
 S_TRANSLATED = "translated"
 
 STATE_LABELS = {
-    S_NEW: "新規",
-    S_UNTRANSLATED: "未翻訳",
-    S_OUTDATED: "要更新",
-    S_PENDING: "適用待ち",
-    S_REVIEW: "要確認",
-    S_TRANSLATED: "翻訳済み",
-    S_EMPTY: "空",
+    S_NEW: N_("新規"),
+    S_UNTRANSLATED: N_("未翻訳"),
+    S_OUTDATED: N_("要更新"),
+    S_PENDING: N_("適用待ち"),
+    S_REVIEW: N_("要確認"),
+    S_TRANSLATED: N_("翻訳済み"),
+    S_EMPTY: N_("空"),
 }
 NEEDS_TRANSLATION = (S_NEW, S_UNTRANSLATED, S_OUTDATED)
 
@@ -119,7 +120,7 @@ class Language:
 
 def detect_language(mod_dir: Path) -> Language:
     if not is_language_mod(mod_dir):
-        raise ProjectError("言語modではありません(Index.art の Type が Language ではない)")
+        raise ProjectError(T("言語modではありません(Index.art の Type が Language ではない)"))
     found = []
     for art in sorted((mod_dir / "Ancient/Language").glob("*/Index.art")):
         text = read_text_auto(art)
@@ -128,11 +129,11 @@ def detect_language(mod_dir: Path) -> Language:
         if iso and re.fullmatch(r"[A-Za-z0-9_-]+", iso.group(1)):
             found.append(Language(iso.group(1), name.group(1) if name else iso.group(1)))
     if not found:
-        raise ProjectError("言語の定義(Ancient/Language/<iso>/Index.art)が見つかりません")
+        raise ProjectError(T("言語の定義(Ancient/Language/<iso>/Index.art)が見つかりません"))
     if len(found) > 1:
-        raise ProjectError("言語の定義が複数あります: " + ", ".join(x.iso for x in found))
+        raise ProjectError(T("言語の定義が複数あります: ") + ", ".join(x.iso for x in found))
     if found[0].iso == "en":
-        raise ProjectError("英語は翻訳先にできません")
+        raise ProjectError(T("英語は翻訳先にできません"))
     return found[0]
 
 
@@ -201,12 +202,12 @@ class Project:
 
     def load(self) -> "Project":
         if not (self.game_dir / "version.txt").is_file():
-            raise ProjectError("ゲームのデータフォルダではありません(version.txt がない)")
+            raise ProjectError(T("ゲームのデータフォルダではありません(version.txt がない)"))
         self.language = detect_language(self.mod_dir)
         self.version = game_version(self.game_dir)
         self.sources = source_files(self.game_dir)
         if not self.sources:
-            raise ProjectError("英語の .en.loc が見つかりません")
+            raise ProjectError(T("英語の .en.loc が見つかりません"))
         self._load_header()
         records = self.store.records(self.pid)
         adopted: list[tuple[str, str, Record]] = []
@@ -295,7 +296,7 @@ class Project:
                 item.warnings = result.warnings
                 if rec.status == REVIEW or not result.ok:
                     item.state = S_REVIEW
-                    item.errors = rec.errors or result.errors
+                    item.errors = result.errors or rec.errors
                 else:
                     item.state = S_PENDING
         elif rec and not translated and rec.source_hash == h and self.check(item, rec.text).ok:

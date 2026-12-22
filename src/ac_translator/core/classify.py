@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from ..i18n import N_
 
 TEXT = "text"
 CODE = "code"
@@ -10,7 +11,7 @@ NOUN = "noun"
 NAMES = "names"
 EMPTY = "empty"
 
-KIND_LABELS = {TEXT: "通常文", CODE: "コード", NOUN: "名詞", NAMES: "人名", EMPTY: "空"}
+KIND_LABELS = {TEXT: N_("通常文"), CODE: N_("コード"), NOUN: N_("名詞"), NAMES: N_("人名"), EMPTY: N_("空")}
 
 GENDERS = ("MASCULINE", "FEMININE", "NEUTER")
 COUNTABILITY = ("COUNTABLE", "UNCOUNTABLE")

@@ -30,14 +30,16 @@ from .diff_tab import DiffTab
 from .items import ItemModel, ItemPanel
 from .settings_tab import SettingsTab
 from .workers import Worker
+from ..i18n import T
 
 
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Ancient Cities AI翻訳")
+        self.setWindowTitle(T("Ancient Cities AI翻訳"))
         self.resize(1280, 820)
         self.settings = Settings.load()
+        self.language_choice = self.settings.ui_language
         self.store = Store(data_dir() / "translations.db")
         self.project: Project | None = None
         self.worker: Worker | None = None
@@ -53,14 +55,14 @@ class MainWindow(QMainWindow):
         translate = QWidget()
         layout = QVBoxLayout(translate)
         row = QHBoxLayout()
-        self.translate_selected = QPushButton("選択を翻訳")
-        self.translate_all = QPushButton("差分だけ翻訳")
-        self.translate_all.setToolTip("新規・未翻訳・要更新の項目を翻訳します")
-        self.apply_selected = QPushButton("選択を適用")
-        self.apply_all = QPushButton("適用待ちをすべて適用")
-        self.deleted_button = QPushButton("削除されたキー…")
-        self.restore_button = QPushButton("復元…")
-        self.reload_button = QPushButton("再読み込み")
+        self.translate_selected = QPushButton(T("選択を翻訳"))
+        self.translate_all = QPushButton(T("差分だけ翻訳"))
+        self.translate_all.setToolTip(T("新規・未翻訳・要更新の項目を翻訳します"))
+        self.apply_selected = QPushButton(T("選択を適用"))
+        self.apply_all = QPushButton(T("適用待ちをすべて適用"))
+        self.deleted_button = QPushButton(T("削除されたキー…"))
+        self.restore_button = QPushButton(T("復元…"))
+        self.reload_button = QPushButton(T("再読み込み"))
         for b in (self.translate_selected, self.translate_all, None, self.apply_selected, self.apply_all):
             row.addWidget(b) if b else row.addSpacing(24)
         row.addStretch(1)
@@ -73,23 +75,23 @@ class MainWindow(QMainWindow):
         review = QWidget()
         layout = QVBoxLayout(review)
         row = QHBoxLayout()
-        self.repair_button = QPushButton("LLM で再修正")
-        self.repair_button.setToolTip("選択した行を直します。未選択なら一覧のすべて")
+        self.repair_button = QPushButton(T("LLM で再修正"))
+        self.repair_button.setToolTip(T("選択した行を直します。未選択なら一覧のすべて"))
         row.addWidget(self.repair_button)
-        row.addWidget(QLabel("検査に通らなかった訳は適用されません。手で直すか、再修正してください。"), 1)
+        row.addWidget(QLabel(T("検査に通らなかった訳は適用されません。手で直すか、再修正してください。")), 1)
         layout.addLayout(row)
         layout.addWidget(self.review_panel, 1)
 
         self.tabs = QTabWidget()
-        self.tabs.addTab(translate, "翻訳")
-        self.tabs.addTab(self.diff_tab, "更新差分")
-        self.tabs.addTab(review, "要確認")
-        self.tabs.addTab(self.settings_tab, "設定")
+        self.tabs.addTab(translate, T("翻訳"))
+        self.tabs.addTab(self.diff_tab, T("更新差分"))
+        self.tabs.addTab(review, T("要確認"))
+        self.tabs.addTab(self.settings_tab, T("設定"))
         self.setCentralWidget(self.tabs)
 
         self.progress = QProgressBar()
         self.progress.setMaximumWidth(260)
-        self.cancel_button = QPushButton("中断")
+        self.cancel_button = QPushButton(T("中断"))
         self.counts = QLabel()
         bar = self.statusBar()
         bar.addPermanentWidget(self.counts)
@@ -114,7 +116,7 @@ class MainWindow(QMainWindow):
             panel.save_requested.connect(self._save_item)
             panel.discard_requested.connect(self._discard_item)
         self.diff_tab.translate_requested.connect(self._show_changes)
-        self.settings_tab.saved.connect(self.load_project)
+        self.settings_tab.saved.connect(self._settings_saved)
 
         self.diff_tab.reload_versions()
         self._set_busy(False)
@@ -168,8 +170,8 @@ class MainWindow(QMainWindow):
 
         def failed(text):
             finish()
-            self.statusBar().showMessage("失敗しました")
-            QMessageBox.warning(self, "エラー", text)
+            self.statusBar().showMessage(T("失敗しました"))
+            QMessageBox.warning(self, T("エラー"), text)
 
         worker.succeeded.connect(succeeded)
         worker.failed.connect(failed)
@@ -193,8 +195,8 @@ class MainWindow(QMainWindow):
             self.counts.setText("")
             return
         c = Counter(i.state for i in self.model.items)
-        self.counts.setText("  ".join(f"{label} {c[key]}" for key, label in STATE_LABELS.items() if c[key] and key != EMPTY))
-        self.tabs.setTabText(2, f"要確認 ({c[S_REVIEW]})" if c[S_REVIEW] else "要確認")
+        self.counts.setText("  ".join(f"{T(label)} {c[key]}" for key, label in STATE_LABELS.items() if c[key] and key != EMPTY))
+        self.tabs.setTabText(2, T("要確認 ({0})").format(c[S_REVIEW]) if c[S_REVIEW] else T("要確認"))
 
     # --- 読み込み ------------------------------------------------------------
 
@@ -204,11 +206,11 @@ class MainWindow(QMainWindow):
         game, mod = self.settings.game_dir, self.settings.mod_dir
         if not game or not mod:
             self.tabs.setCurrentWidget(self.settings_tab)
-            self.statusBar().showMessage("ゲームと翻訳 mod のフォルダを指定してください")
+            self.statusBar().showMessage(T("ゲームと翻訳 mod のフォルダを指定してください"))
             return
         self.project = None
         self.model.set_items([])
-        self.settings_tab.language.setText("未読み込み")
+        self.settings_tab.language.setText(T("未読み込み"))
         self._update_counts()
 
         def work(_):
@@ -221,20 +223,31 @@ class MainWindow(QMainWindow):
             self.project = project
             self.model.set_items(project.items)
             lang = project.language
-            self.settings_tab.language.setText(f"{lang.name} ({lang.iso}) / ゲーム版 {project.version}")
+            self.settings_tab.language.setText(T("{0} ({1}) / ゲーム版 {2}").format(lang.name, lang.iso, project.version))
             self.diff_tab.reload_versions()
             self._set_busy(False)
             self._update_counts()
-            note = f"読み込みました: {lang.name} / {len(project.items)} 項目"
+            note = T("読み込みました: {0} / {1} 項目").format(lang.name, len(project.items))
             if created:
-                note += f" / 英語原文を版 {shot.name} として保存しました"
+                note += T(" / 英語原文を版 {0} として保存しました").format(shot.name)
             if project.deleted:
-                note += f" / 原文にないキー {len(project.deleted)} 件"
+                note += T(" / 原文にないキー {0} 件").format(len(project.deleted))
             self.statusBar().showMessage(note)
             if project.problems:
-                QMessageBox.warning(self, "読めないファイル", "\n".join(project.problems[:20]))
+                QMessageBox.warning(self, T("読めないファイル"), "\n".join(project.problems[:20]))
 
-        self._start(work, done, "読み込み中…")
+        self._start(work, done, T("読み込み中…"))
+
+    def _settings_saved(self) -> None:
+        if self.settings.ui_language != self.language_choice:
+            self.language_choice = self.settings.ui_language
+            # 切り替え前後のどちらでも読めるように併記する
+            QMessageBox.information(
+                self,
+                "Language",
+                "表示言語は、次に起動したときに切り替わります。\nThe language changes the next time you start the app.",
+            )
+        self.load_project()
 
     # --- 翻訳 ----------------------------------------------------------------
 
@@ -253,7 +266,7 @@ class MainWindow(QMainWindow):
         if self.busy or self.project is None:
             return
         if not items:
-            self.statusBar().showMessage("対象の項目がありません")
+            self.statusBar().showMessage(T("対象の項目がありません"))
             return
         self.settings_tab.apply_to_settings()
         s = self.settings
@@ -261,19 +274,19 @@ class MainWindow(QMainWindow):
         try:
             client = self.settings_tab.client(self.cancel)
             if not client.model:
-                raise ValueError("モデルを指定してください")
+                raise ValueError(T("モデルを指定してください"))
         except Exception as e:
             self.tabs.setCurrentWidget(self.settings_tab)
-            QMessageBox.information(self, "接続設定", str(e))
+            QMessageBox.information(self, T("接続設定"), str(e))
             return
         chars = sum(len(i.source) for i in items)
-        verb = "再修正" if repair else "翻訳"
-        answer = QMessageBox.question(
-            self,
-            verb,
-            f"{len(items)} 項目(原文 {chars:,} 文字)を {verb}します。\n"
-            f"送信先: {client.base_url}\nモデル: {client.model}\n\n開始しますか?",
+        title = T("再修正") if repair else T("翻訳")
+        question = (
+            T("{0} 項目(原文 {1:,} 文字)を再修正します。\n送信先: {2}\nモデル: {3}\n\n開始しますか?")
+            if repair
+            else T("{0} 項目(原文 {1:,} 文字)を翻訳します。\n送信先: {2}\nモデル: {3}\n\n開始しますか?")
         )
+        answer = QMessageBox.question(self, title, question.format(len(items), chars, client.base_url, client.model))
         if answer != QMessageBox.Yes:
             client.close()
             return
@@ -296,27 +309,27 @@ class MainWindow(QMainWindow):
                 client.close()
 
         def done(summary):
-            text = f"合格 {summary.done} / 要確認 {summary.review} / 失敗 {summary.failed}"
+            text = T("合格 {0} / 要確認 {1} / 失敗 {2}").format(summary.done, summary.review, summary.failed)
             if summary.cancelled:
-                text = "中断しました。" + text
+                text = T("中断しました。") + text
             self.statusBar().showMessage(text)
             if summary.errors:
-                QMessageBox.warning(self, verb, text + "\n\n" + "\n".join(summary.errors[:10]))
+                QMessageBox.warning(self, title, text + "\n\n" + "\n".join(summary.errors[:10]))
 
-        self._start(work, done, f"{verb}中…", cancellable=True)
+        self._start(work, done, T("再修正中…") if repair else T("翻訳中…"), cancellable=True)
         self.refresh_timer.start()
 
     def _cancel(self) -> None:
         self.cancel.set()
         self.cancel_button.setEnabled(False)
-        self.statusBar().showMessage("中断しています。送信済みの分が返るまで待ちます…")
+        self.statusBar().showMessage(T("中断しています。送信済みの分が返るまで待ちます…"))
 
     def _save_item(self, item: Item, text: str) -> None:
         if self.busy or self.project is None:
             return
         result = self.project.set_translation(item, text)
         self._refresh()
-        self.statusBar().showMessage("保存しました(適用待ち)" if result.ok else "保存しました。検査に通らないため要確認です")
+        self.statusBar().showMessage(T("保存しました(適用待ち)") if result.ok else T("保存しました。検査に通らないため要確認です"))
 
     def _discard_item(self, item: Item) -> None:
         if self.busy or self.project is None:
@@ -337,37 +350,35 @@ class MainWindow(QMainWindow):
             return
         pending = [i for i in items if i.state == S_PENDING]
         if not pending:
-            self.statusBar().showMessage("適用待ちの項目がありません")
+            self.statusBar().showMessage(T("適用待ちの項目がありません"))
             return
         files = len({i.file for i in pending})
         if confirm:
             answer = QMessageBox.question(
                 self,
-                "適用",
-                f"{len(pending)} 項目を {files} ファイルに書き込みます。\n"
-                f"書き込み先: {self.project.mod_dir}\n事前にバックアップします。\n\n適用しますか?",
+                T("適用"),
+                T("{0} 項目を {1} ファイルに書き込みます。\n書き込み先: {2}\n事前にバックアップします。\n\n適用しますか?").format(len(pending), files, self.project.mod_dir),
             )
             if answer != QMessageBox.Yes:
                 return
         project = self.project
 
         def done(result):
-            self.statusBar().showMessage(f"{result.applied} 項目を {result.files} ファイルに適用しました")
+            self.statusBar().showMessage(T("{0} 項目を {1} ファイルに適用しました").format(result.applied, result.files))
             if result.failed:
-                QMessageBox.warning(self, "適用", "\n".join(result.failed[:20]))
+                QMessageBox.warning(self, T("適用"), "\n".join(result.failed[:20]))
             if result.conflicts:
                 self._resolve_conflicts(pending, result.conflicts)
 
-        self._start(lambda _: apply.apply_translations(project, pending, force), done, "適用中…")
+        self._start(lambda _: apply.apply_translations(project, pending, force), done, T("適用中…"))
 
     def _resolve_conflicts(self, pending: list[Item], conflicts: list[str]) -> None:
         answer = QMessageBox.question(
             self,
-            "外部で変更されたファイル",
-            "読み込んだ後に次のファイルが変更されています。\n\n"
+            T("外部で変更されたファイル"),
+            T("読み込んだ後に次のファイルが変更されています。\n\n")
             + "\n".join(conflicts[:15])
-            + "\n\n現在の内容を残したまま、訳した項目だけを書き込みますか?\n"
-            "「No」なら書き込みません。再読み込みで内容を確認できます。",
+            + T("\n\n現在の内容を残したまま、訳した項目だけを書き込みますか?\n「いいえ」なら書き込みません。再読み込みで内容を確認できます。"),
             QMessageBox.Yes | QMessageBox.No,
             QMessageBox.No,
         )
@@ -377,36 +388,36 @@ class MainWindow(QMainWindow):
 
     def _deleted(self) -> None:
         if not self.project.deleted:
-            QMessageBox.information(self, "削除されたキー", "原文にないキーはありません。")
+            QMessageBox.information(self, T("削除されたキー"), T("原文にないキーはありません。"))
             return
         dialog = DeletedDialog(self.project.deleted, self)
         if dialog.exec() != DeletedDialog.Accepted:
             return
         result = apply.remove_deleted(self.project, dialog.selected())
-        self.statusBar().showMessage(f"{result.applied} 件のキーを削除しました")
-        problems = result.failed + [f"外部で変更されているため削除していません: {f}" for f in result.conflicts]
+        self.statusBar().showMessage(T("{0} 件のキーを削除しました").format(result.applied))
+        problems = result.failed + [T("外部で変更されているため削除していません: {0}").format(f) for f in result.conflicts]
         if problems:
-            QMessageBox.warning(self, "削除されたキー", "\n".join(problems[:20]))
+            QMessageBox.warning(self, T("削除されたキー"), "\n".join(problems[:20]))
 
     def _restore(self) -> None:
         dialog = RestoreDialog(self.project.mod_dir, self)
         if dialog.list.count() == 0:
-            QMessageBox.information(self, "復元", "バックアップはまだありません。")
+            QMessageBox.information(self, T("復元"), T("バックアップはまだありません。"))
             return
         if dialog.exec() != RestoreDialog.Accepted or not dialog.selected():
             return
         answer = QMessageBox.question(
-            self, "復元", "選んだ時点の内容でファイルを上書きします。現在の内容もバックアップします。\n\n復元しますか?"
+            self, T("復元"), T("選んだ時点の内容でファイルを上書きします。現在の内容もバックアップします。\n\n復元しますか?")
         )
         if answer != QMessageBox.Yes:
             return
         try:
             count = apply.restore(self.project, Path(dialog.selected()))
         except Exception as e:
-            QMessageBox.warning(self, "復元", str(e))
+            QMessageBox.warning(self, T("復元"), str(e))
             return
         self.load_project()
-        self.statusBar().showMessage(f"{count} ファイルを復元しました")
+        self.statusBar().showMessage(T("{0} ファイルを復元しました").format(count))
 
     def closeEvent(self, event):
         self.cancel.set()

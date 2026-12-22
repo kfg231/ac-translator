@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 
 from ..core import apply
 from .items import one_line
+from ..i18n import T
 
 
 class _ListDialog(QDialog):
@@ -36,10 +37,10 @@ class _ListDialog(QDialog):
 
 class RestoreDialog(_ListDialog):
     def __init__(self, mod_dir, parent=None):
-        super().__init__("バックアップから復元", "戻したい時点を選んでください。新しい順です。", "復元する", parent)
+        super().__init__(T("バックアップから復元"), T("戻したい時点を選んでください。新しい順です。"), T("復元する"), parent)
         for path, count in apply.list_backups(mod_dir):
             stamp = path.name
-            text = f"{stamp[0:4]}-{stamp[4:6]}-{stamp[6:8]} {stamp[9:11]}:{stamp[11:13]}:{stamp[13:15]}  ({count} ファイル)"
+            text = T("{0}-{1}-{2} {3}:{4}:{5}  ({6} ファイル)").format(stamp[0:4], stamp[4:6], stamp[6:8], stamp[9:11], stamp[11:13], stamp[13:15], count)
             item = QListWidgetItem(text)
             item.setData(Qt.UserRole, str(path))
             self.list.addItem(item)
@@ -54,9 +55,9 @@ class RestoreDialog(_ListDialog):
 class DeletedDialog(_ListDialog):
     def __init__(self, deleted, parent=None):
         super().__init__(
-            "原文からなくなったキー",
-            "英語原文にないキーです。mod から消すものにチェックを入れてください。事前にバックアップします。",
-            "チェックしたキーを削除",
+            T("原文からなくなったキー"),
+            T("英語原文にないキーです。mod から消すものにチェックを入れてください。事前にバックアップします。"),
+            T("チェックしたキーを削除"),
             parent,
         )
         for file, key, value in deleted:

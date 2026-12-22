@@ -12,6 +12,7 @@ import re
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
+from ..i18n import T
 
 _HEADER = re.compile(r"^(##?)(\./[^\r\n]+?)(\r\n|\n|\r)?\Z")
 _EOL = re.compile(r"(\r\n|\n|\r)\Z")
@@ -59,11 +60,11 @@ class LocFile:
     @classmethod
     def parse(cls, data: bytes) -> "LocFile":
         if not data.startswith(codecs.BOM_UTF16_LE):
-            raise LocError("UTF-16LE の BOM がありません")
+            raise LocError(T("UTF-16LE の BOM がありません"))
         try:
             text = data[2:].decode("utf-16-le")
         except UnicodeDecodeError as e:
-            raise LocError(f"UTF-16LE として読めません: {e}") from e
+            raise LocError(T("UTF-16LE として読めません: {0}").format(e)) from e
 
         doc = cls()
         preamble: list[str] = []

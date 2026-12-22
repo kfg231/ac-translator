@@ -20,6 +20,7 @@ def data_dir() -> Path:
 
 @dataclass
 class Settings:
+    ui_language: str = "auto"  # auto | ja | en
     game_dir: str = ""
     mod_dir: str = ""
     provider: str = "openai"  # openai | anthropic
