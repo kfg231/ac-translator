@@ -103,6 +103,8 @@ class DiffTab(QWidget):
     def reload_versions(self) -> None:
         old, new = self.old_box.currentData(), self.new_box.currentData()
         shots = snapshot.list_snapshots()
+        if [self.old_box.itemData(i) for i in range(self.old_box.count())] != [s.name for s in shots]:
+            old = None  # 版が増えたら、比較元は既定を選び直す
         for box in (self.old_box, self.new_box):
             box.clear()
         for s in shots:

@@ -11,6 +11,7 @@ Ancient Cities の翻訳modをLLMで翻訳する GUI (Python 3.13 + PySide6-Esse
 - Base URL の入力の揺れは llm/client.py の normalize_base_url で吸収する(新しい形は tests/test_llm.py の test_base_url_variants に追加)
 - 追加の JSON(Settings.extra_body、入力した文字列のまま保存)は llm/client.py の parse_extra_body で検査し、生成リクエストの本文にだけ足す(モデル一覧には足さない)。接続の設定なのでデフォルトに戻しても残す
 - ui: main_window items diff_tab settings_tab dialogs workers
+- 更新差分の比較元は、版が増えたら直前の版に選び直す(読み込みのたびに英語原文を自動保存するため)
 
 - ポータブル版: データはアプリのフォルダ内の data/(ソース実行はリポジトリ直下)。保存先は settings.data_dir、旧 %APPDATA% からのコピーは prepare_data_dir。dist/ACTranslator/data があると spec がビルドを止める
 
