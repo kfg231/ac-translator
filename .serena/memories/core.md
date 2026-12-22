@@ -4,6 +4,7 @@ Ancient Cities の翻訳modをLLMで翻訳する GUI (Python 3.13 + PySide6-Esse
 ## 構成
 - src/ac_translator/core: loc_file(無損失I/O) classify validate code(C風コードの検査) project(状態判定) snapshot(版差分/UG形式) store(SQLite) apply
 - llm: client(OpenAI/Anthropic互換, httpx直呼び) translate(Translator.run / repair)
+- Base URL の入力の揺れは llm/client.py の normalize_base_url で吸収する(新しい形は tests/test_llm.py の test_base_url_variants に追加)
 - ui: main_window items diff_tab settings_tab dialogs workers
 
 ## 守ること
