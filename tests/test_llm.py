@@ -7,7 +7,7 @@ import httpx
 import pytest
 
 from ac_translator.core.project import Item, Project
-from ac_translator.llm.client import Client, LLMError, normalize_base_url
+from ac_translator.llm.client import Client, LLMError, normalize_base_url, parse_extra_body
 from ac_translator.llm.limiter import Limiter
 from ac_translator.llm.translate import Translator, context_of, place_of
 
@@ -270,3 +270,35 @@ def test_long_text_is_never_split(dirs, store):
     batches = translator._batches(groups)
     # 上限を超える項目は、切らずに単独で送る
     assert [[g[0].source for g in b] for b in batches] == [[g[0].source] for g in groups]
+
+
+@pytest.mark.parametrize("text", ['"provider": {"only": ["mistral/contributor"]}', ' {"provider": {"only": ["mistral/contributor"]}} '])
+def test_extra_body(text):
+    assert parse_extra_body(text) == {"provider": {"only": ["mistral/contributor"]}}
+
+
+@pytest.mark.parametrize(
+    "text, place",
+    [
+        ('"a": 1,', "1"),
+        ('{"a": 1,\n "b" 2}', "2"),
+        ('"a": [1, 2', "1"),
+        ('"a": 1, "a": 2', "a"),
+        ('"a": NaN', "NaN"),
+        ('"model": "x"', "model"),
+        ("[1]", ""),
+    ],
+)
+def test_extra_body_errors(text, place):
+    with pytest.raises(LLMError) as e:
+        parse_extra_body(text)
+    assert place in str(e.value)
+
+
+@pytest.mark.parametrize("provider", ["openai", "anthropic"])
+def test_extra_body_is_sent(provider):
+    server = Server(provider)
+    client = make(server, extra_body='"provider": {"only": ["x"]}')
+    client.complete("s", '{\n "items": []}')
+    body = json.loads(server.requests[-1].content)
+    assert body["provider"] == {"only": ["x"]} and body["model"] == "m"

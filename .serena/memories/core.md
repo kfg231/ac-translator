@@ -9,6 +9,7 @@ Ancient Cities の翻訳modをLLMで翻訳する GUI (Python 3.13 + PySide6-Esse
 - 「デフォルトに戻す」は接続の設定(方式・Base URL・キー・モデル)を変えない。キーの全削除は settings.delete_all_api_keys(自アプリ分だけ。テストは偽の win32cred で)
 - 設定項目を足すときは settings.py、settings_tab の show_defaults / apply_to_settings、i18n_en.py をそろえる
 - Base URL の入力の揺れは llm/client.py の normalize_base_url で吸収する(新しい形は tests/test_llm.py の test_base_url_variants に追加)
+- 追加の JSON(Settings.extra_body、入力した文字列のまま保存)は llm/client.py の parse_extra_body で検査し、生成リクエストの本文にだけ足す(モデル一覧には足さない)。接続の設定なのでデフォルトに戻しても残す
 - ui: main_window items diff_tab settings_tab dialogs workers
 
 ## 守ること

@@ -23,6 +23,18 @@ with "表示言語 / Language" at the top of the **Settings** tab (takes effect 
 5. If all is well, use "Translate what's needed" for the rest. "Translate everything" retranslates every entry from
    scratch, including existing and hand-edited translations.
 
+### Extra JSON (Settings, the LLM connection group)
+
+Add service-specific fields to requests, such as OpenRouter provider routing. The outer `{}` may be omitted.
+
+```json
+"provider": { "only": ["mistral/contributor"] }
+```
+
+Errors are shown with line and column as you type, and nothing is saved or translated while there is one. `model`,
+`messages`, `system` and `stream` are set by the app and cannot be used. It applies to translation and the connection
+test (not to fetching models).
+
 ### Speed (Settings, "Translation")
 
 | Option | Default | Meaning |
@@ -32,7 +44,7 @@ with "表示言語 / Language" at the top of the **Settings** tab (takes effect 
 | Batch size | 40 | Maximum entries per request |
 | Max source characters per request | 3000 | An entry is never cut; a longer one is sent on its own |
 
-"Reset settings to defaults" resets everything except the connection settings (API type, Base URL, API key, model).
+"Reset settings to defaults" resets everything except the connection settings (API type, Base URL, API key, model, extra JSON).
 Nothing is saved until "Save and load".
 
 "Delete all saved API keys" removes every key this app stored in Windows Credential Manager, for all servers.

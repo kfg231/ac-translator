@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
@@ -24,7 +25,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..core.project import find_game_dir, find_language_mods
-from ..llm.client import ANTHROPIC, OPENAI, Client, normalize_base_url
+from ..llm.client import ANTHROPIC, OPENAI, Client, LLMError, normalize_base_url, parse_extra_body
 from ..settings import Settings, delete_all_api_keys, load_api_key, save_api_key
 from .workers import Worker
 from ..i18n import AUTO, ENGLISH, JA, T
@@ -89,6 +90,21 @@ class SettingsTab(QWidget):
         self.delete_keys_button = QPushButton(T("保存済みの API キーをすべて削除"))
         form.addRow(T("API キー"), _with_button(self.api_key, self.delete_keys_button))
         form.addRow(T("モデル"), _with_button(self.model, self.fetch_button))
+        self.extra_body = QPlainTextEdit(settings.extra_body)
+        self.extra_body.setPlaceholderText(T('例: "provider": { "only": ["mistral/contributor"] }'))
+        self.extra_body.setFont(QFontDatabase.systemFont(QFontDatabase.FixedFont))
+        self.extra_body.setMaximumHeight(110)
+        self.extra_body.setTabChangesFocus(True)
+        self.extra_body.setToolTip(T("翻訳と接続テストのリクエストに、そのまま足します。外側の {} は省略できます"))
+        self.extra_body_status = QLabel()
+        self.extra_body_status.setWordWrap(True)
+        self.extra_body_status.setTextFormat(Qt.PlainText)
+        extra = QWidget()
+        extra_col = QVBoxLayout(extra)
+        extra_col.setContentsMargins(0, 0, 0, 0)
+        extra_col.addWidget(self.extra_body)
+        extra_col.addWidget(self.extra_body_status)
+        form.addRow(T("追加の JSON"), extra)
         self.status = QLabel()
         self.status.setWordWrap(True)
         form.addRow(self.test_button, self.status)
@@ -175,9 +191,24 @@ class SettingsTab(QWidget):
         self.delete_keys_button.clicked.connect(self._delete_keys)
         self.provider.currentIndexChanged.connect(self._load_key)
         self.base_url.editingFinished.connect(self._load_key)
+        self.extra_body.textChanged.connect(self._check_extra_body)
+        self._check_extra_body()
         if not self.game.text():
             self._detect()
         self._load_key()
+
+    def _check_extra_body(self) -> bool:
+        """入力のたびに確認して、結果を欄の下に出す。"""
+        text = self.extra_body.toPlainText()
+        try:
+            parse_extra_body(text)
+        except LLMError as e:
+            self.extra_body_status.setText("✕ " + str(e))
+            self.extra_body_status.setStyleSheet("color: #d32f2f;")
+            return False
+        self.extra_body_status.setText(T("✓ 正しい JSON です") if text.strip() else "")
+        self.extra_body_status.setStyleSheet("color: #2e7d32;")
+        return True
 
     def _detect(self) -> None:
         found = find_game_dir()
@@ -220,6 +251,7 @@ class SettingsTab(QWidget):
             self.model.currentText().strip(),
             cancel=cancel,
             limiter=limiter,
+            extra_body=self.extra_body.toPlainText(),
         )
 
     def _connect(self, label: str, call, done) -> None:
@@ -279,7 +311,7 @@ class SettingsTab(QWidget):
         answer = QMessageBox.question(
             self,
             T("設定をデフォルトに戻す"),
-            T("表示言語、フォルダ、翻訳の設定、追加の指示、用語集を初期値に戻します。\n接続の設定(方式、Base URL、API キー、モデル)は変えません。「保存して読み込み」を押すまで保存されません。\n\n戻しますか?"),
+            T("表示言語、フォルダ、翻訳の設定、追加の指示、用語集を初期値に戻します。\n接続の設定(方式、Base URL、API キー、モデル、追加の JSON)は変えません。「保存して読み込み」を押すまで保存されません。\n\n戻しますか?"),
             QMessageBox.Yes | QMessageBox.No,
             QMessageBox.No,
         )
@@ -312,6 +344,7 @@ class SettingsTab(QWidget):
         s.provider = self.provider.currentData()
         s.base_url = self.base_url.text().strip()
         s.model = self.model.currentText().strip()
+        s.extra_body = self.extra_body.toPlainText()
         s.concurrency = self.concurrency.value()
         s.rpm = self.rpm.value()
         s.batch_size = self.batch_size.value()
@@ -323,6 +356,10 @@ class SettingsTab(QWidget):
         s.glossary = [t for t in terms if t[0] and t[1]]
 
     def save(self) -> None:
+        if not self._check_extra_body():
+            self.status.setText(T("追加の JSON の誤りを直してから保存してください。"))
+            self.extra_body.setFocus()
+            return
         self.apply_to_settings()
         try:
             self.settings.save()

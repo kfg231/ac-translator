@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import re
 import threading
 import unicodedata
 
 import httpx
-from ..i18n import T
+from ..i18n import N_, T
 from .limiter import Limiter
 
 OPENAI = "openai"
@@ -72,6 +73,56 @@ def normalize_base_url(url: str) -> str:
     return f"{scheme}://{host}{path}"
 
 
+# アプリが組み立てる項目。上書きされると翻訳できなくなる
+RESERVED_KEYS = ("model", "messages", "system", "stream")
+# よくある json の英語メッセージは、直し方が分かる言葉にする
+_JSON_ERRORS = {
+    "Expecting property name enclosed in double quotes": N_('キーは " で囲んでください(末尾の余分な , も確認してください)'),
+    "Illegal trailing comma before end of object": N_("末尾に余分な , があります"),
+    "Illegal trailing comma before end of array": N_("末尾に余分な , があります"),
+    "Expecting value": N_("値がないか、書き方が誤っています"),
+    "Expecting ',' delimiter": N_(", がないか、かっこが閉じていません"),
+    "Expecting ':' delimiter": N_(": がありません"),
+    "Unterminated string starting at": N_('文字列の " が閉じていません'),
+    "Extra data": N_("かっこの後ろに余分な文字があります"),
+}
+
+
+def parse_extra_body(text: str) -> dict:
+    """リクエストに足す JSON を読む。外側の {} は省略できる。誤りは LLMError(行と列つき)。"""
+    if not text.strip():
+        return {}
+    wrapped = not text.lstrip().startswith("{")
+    source = "{" + text + "\n}" if wrapped else text
+
+    def pairs(items):
+        result = {}
+        for key, value in items:
+            if key in result:
+                raise LLMError(T("キー {0} が重複しています").format(key))
+            result[key] = value
+        return result
+
+    def constant(name):
+        raise LLMError(T("{0} は JSON では使えません").format(name))
+
+    try:
+        data = json.loads(source, object_pairs_hook=pairs, parse_constant=constant)
+    except json.JSONDecodeError as e:
+        # 補った {} の分を引いて、入力欄での位置にする
+        pos = min(max(e.pos - wrapped, 0), len(text))
+        line = text.count("\n", 0, pos) + 1
+        column = pos - text.rfind("\n", 0, pos)
+        message = T(_JSON_ERRORS[e.msg]) if e.msg in _JSON_ERRORS else e.msg
+        raise LLMError(T("{0} 行 {1} 列: {2}").format(line, column, message)) from None
+    if not isinstance(data, dict):
+        raise LLMError(T("{ } で囲んだオブジェクトで書いてください"))
+    reserved = [k for k in RESERVED_KEYS if k in data]
+    if reserved:
+        raise LLMError(T("次のキーはアプリが使うので指定できません: {0}").format(", ".join(reserved)))
+    return data
+
+
 class Client:
     def __init__(
         self,
@@ -84,6 +135,7 @@ class Client:
         backoff: float = 1.0,
         cancel: threading.Event | None = None,
         limiter: Limiter | None = None,
+        extra_body: str = "",
     ):
         if provider not in (OPENAI, ANTHROPIC):
             raise LLMError(T("未対応の接続方式です: {0}").format(provider))
@@ -92,6 +144,10 @@ class Client:
         if not self.base_url.startswith(("http://", "https://")):
             raise LLMError(T("Base URL は http:// か https:// で始めてください"))
         self.model = model
+        try:
+            self.extra_body = parse_extra_body(extra_body)
+        except LLMError as e:
+            raise LLMError(T("追加の JSON に誤りがあります: {0}").format(e)) from None
         self.attempts = attempts
         self.backoff = backoff
         self.cancel = cancel or threading.Event()
@@ -172,6 +228,7 @@ class Client:
         try:
             if self.provider == ANTHROPIC:
                 body = {"model": self.model, "max_tokens": ANTHROPIC_MAX_TOKENS, "system": system, "messages": messages}
+                body.update(self.extra_body)
                 data = self._request("POST", "/messages", json=body)
                 reason = data.get("stop_reason")
                 text = "".join(b.get("text", "") for b in data["content"] if b.get("type") == "text")
@@ -181,6 +238,7 @@ class Client:
                     raise LLMError(T("モデルが応答を拒否しました"))
             else:
                 body = {"model": self.model, "messages": [{"role": "system", "content": system}, *messages]}
+                body.update(self.extra_body)
                 data = self._request("POST", "/chat/completions", json=body)
                 choice = data["choices"][0]
                 if choice.get("finish_reason") == "length":
