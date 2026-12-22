@@ -8,6 +8,7 @@ import unicodedata
 
 import httpx
 from ..i18n import T
+from .limiter import Limiter
 
 OPENAI = "openai"
 ANTHROPIC = "anthropic"
@@ -82,6 +83,7 @@ class Client:
         attempts: int = 5,
         backoff: float = 1.0,
         cancel: threading.Event | None = None,
+        limiter: Limiter | None = None,
     ):
         if provider not in (OPENAI, ANTHROPIC):
             raise LLMError(T("未対応の接続方式です: {0}").format(provider))
@@ -93,6 +95,7 @@ class Client:
         self.attempts = attempts
         self.backoff = backoff
         self.cancel = cancel or threading.Event()
+        self.limiter = limiter
         self._key = api_key.strip()
         headers = {}
         if provider == ANTHROPIC:
@@ -116,7 +119,7 @@ class Client:
                 raise Cancelled
             delay = self.backoff * 2 ** (attempt - 1)
             try:
-                r = self._http.request(method, url, **kwargs)
+                r = self._send(method, url, **kwargs)
             except httpx.HTTPError as e:
                 error = LLMError(self._redact(T("通信に失敗しました: {0}: {1}").format(type(e).__name__, e)))
             else:
@@ -140,6 +143,15 @@ class Client:
             if self.cancel.wait(min(delay, 60)):
                 raise Cancelled
         raise AssertionError("unreachable")
+
+    def _send(self, method: str, url: str, **kwargs) -> httpx.Response:
+        """再送も1回として数え、RPM の枠を取ってから送る。"""
+        if self.limiter is None:
+            return self._http.request(method, url, **kwargs)
+        with self.limiter.slot(self.cancel) as granted:
+            if not granted:
+                raise Cancelled
+            return self._http.request(method, url, **kwargs)
 
     def list_models(self) -> list[str]:
         ids: list[str] = []

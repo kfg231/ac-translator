@@ -23,6 +23,7 @@ from ..core import apply, snapshot
 from ..core.classify import EMPTY
 from ..core.project import NEEDS_TRANSLATION, S_PENDING, S_REVIEW, STATE_LABELS, Item, Project
 from ..core.store import Store
+from ..llm.limiter import Limiter
 from ..llm.translate import Translator
 from ..settings import Settings, data_dir
 from .dialogs import DeletedDialog, RestoreDialog
@@ -43,6 +44,8 @@ class MainWindow(QMainWindow):
         self.project: Project | None = None
         self.worker: Worker | None = None
         self.cancel = threading.Event()
+        self.limiter = Limiter()  # 続けて翻訳しても直近1分の送信数を引き継ぐ
+        self._busy_message = ""
 
         self.model = ItemModel(self)
         self.translate_panel = ItemPanel(self.model)
@@ -57,12 +60,14 @@ class MainWindow(QMainWindow):
         self.translate_selected = QPushButton(T("選択を翻訳"))
         self.translate_all = QPushButton(T("差分だけ翻訳"))
         self.translate_all.setToolTip(T("新規・未翻訳・要更新の項目を翻訳します"))
+        self.retranslate_all = QPushButton(T("すべてを翻訳"))
+        self.retranslate_all.setToolTip(T("差分や選択、絞り込みに関係なく、全項目を1から翻訳し直します"))
         self.apply_selected = QPushButton(T("選択を適用"))
         self.apply_all = QPushButton(T("適用待ちをすべて適用"))
         self.deleted_button = QPushButton(T("削除されたキー…"))
         self.restore_button = QPushButton(T("復元…"))
         self.reload_button = QPushButton(T("再読み込み"))
-        for b in (self.translate_selected, self.translate_all, None, self.apply_selected, self.apply_all):
+        for b in (self.translate_selected, self.translate_all, self.retranslate_all, None, self.apply_selected, self.apply_all):
             row.addWidget(b) if b else row.addSpacing(24)
         row.addStretch(1)
         for b in (self.deleted_button, self.restore_button, self.reload_button):
@@ -104,6 +109,7 @@ class MainWindow(QMainWindow):
 
         self.translate_selected.clicked.connect(lambda: self.translate(self.translate_panel.selected()))
         self.translate_all.clicked.connect(self._translate_needed)
+        self.retranslate_all.clicked.connect(lambda: self.translate(self.model.items, fresh=True))
         self.apply_selected.clicked.connect(lambda: self.apply_items(self.translate_panel.selected()))
         self.apply_all.clicked.connect(lambda: self.apply_items(self.model.items))
         self.deleted_button.clicked.connect(self._deleted)
@@ -136,6 +142,7 @@ class MainWindow(QMainWindow):
         for b in (
             self.translate_selected,
             self.translate_all,
+            self.retranslate_all,
             self.apply_selected,
             self.apply_all,
             self.deleted_button,
@@ -145,6 +152,7 @@ class MainWindow(QMainWindow):
             b.setEnabled(ready)
         self.reload_button.setEnabled(not busy)
         self.settings_tab.save_button.setEnabled(not busy)
+        self.settings_tab.reset_button.setEnabled(not busy)
         for panel in (self.translate_panel, self.review_panel):
             panel.set_busy(not ready)
         self.progress.setVisible(busy)
@@ -188,6 +196,18 @@ class MainWindow(QMainWindow):
         self.translate_panel.refresh()
         self.review_panel.refresh()
         self._update_counts()
+        if self.refresh_timer.isActive() and not self.cancel.is_set():
+            self._show_throttle()
+
+    def _show_throttle(self) -> None:
+        """RPM で遅くなっている間は、止まっていないことが分かるようにする。"""
+        limit = self.limiter.limit()
+        text = self._busy_message
+        if not limit:
+            text += T(" RPM 上限に達したため、送信を待っています")
+        elif limit < self.limiter.max_concurrency:
+            text += T(" RPM 上限が近いため、並列数を {0} に下げています").format(limit)
+        self.statusBar().showMessage(text)
 
     def _update_counts(self) -> None:
         if self.project is None:
@@ -249,7 +269,7 @@ class MainWindow(QMainWindow):
         items = self.review_panel.selected() or self.review_panel.visible()
         self.translate([i for i in items if i.state == S_REVIEW], repair=True)
 
-    def translate(self, items: list[Item], repair: bool = False) -> None:
+    def translate(self, items: list[Item], repair: bool = False, fresh: bool = False) -> None:
         items = [i for i in items if i.kind != EMPTY]
         if self.busy or self.project is None:
             return
@@ -260,7 +280,8 @@ class MainWindow(QMainWindow):
         s = self.settings
         self.cancel = threading.Event()
         try:
-            client = self.settings_tab.client(self.cancel)
+            self.limiter.configure(s.concurrency, s.rpm)
+            client = self.settings_tab.client(self.cancel, self.limiter)
             if not client.model:
                 raise ValueError(T("モデルを指定してください"))
         except Exception as e:
@@ -274,7 +295,12 @@ class MainWindow(QMainWindow):
             if repair
             else T("{0} 項目(原文 {1:,} 文字)を翻訳します。\n送信先: {2}\nモデル: {3}\n\n開始しますか?")
         )
-        answer = QMessageBox.question(self, title, question.format(len(items), chars, client.base_url, client.model))
+        question = question.format(len(items), chars, client.base_url, client.model)
+        default = QMessageBox.Yes
+        if fresh:
+            question = T("翻訳済みや手で直した訳も、新しい訳に置き換わります(適用するまでファイルは変わりません)。\n\n") + question
+            default = QMessageBox.No
+        answer = QMessageBox.question(self, title, question, QMessageBox.Yes | QMessageBox.No, default)
         if answer != QMessageBox.Yes:
             client.close()
             return
@@ -285,6 +311,7 @@ class MainWindow(QMainWindow):
                 project,
                 client,
                 concurrency=s.concurrency,
+                batch_size=s.batch_size,
                 batch_chars=s.batch_chars,
                 max_repairs=s.max_repairs,
                 instructions=s.instructions,
@@ -292,7 +319,7 @@ class MainWindow(QMainWindow):
                 progress=worker.progress.emit,
             )
             try:
-                return translator.repair(items) if repair else translator.run(items)
+                return translator.repair(items) if repair else translator.run(items, fresh=fresh)
             finally:
                 client.close()
 
@@ -304,7 +331,8 @@ class MainWindow(QMainWindow):
             if summary.errors:
                 QMessageBox.warning(self, title, text + "\n\n" + "\n".join(summary.errors[:10]))
 
-        self._start(work, done, T("再修正中…") if repair else T("翻訳中…"), cancellable=True)
+        self._busy_message = T("再修正中…") if repair else T("翻訳中…")
+        self._start(work, done, self._busy_message, cancellable=True)
         self.refresh_timer.start()
 
     def _cancel(self) -> None:

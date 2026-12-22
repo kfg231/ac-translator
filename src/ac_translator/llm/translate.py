@@ -104,6 +104,7 @@ class Translator:
         client: Client,
         *,
         concurrency: int = 4,
+        batch_size: int = MAX_BATCH_ITEMS,
         batch_chars: int = 3000,
         max_repairs: int = 2,
         instructions: str = "",
@@ -114,6 +115,7 @@ class Translator:
         self.client = client
         self.cancel: threading.Event = client.cancel
         self.concurrency = max(1, concurrency)
+        self.batch_size = max(1, batch_size)
         self.batch_chars = max(200, batch_chars)
         self.max_repairs = max(0, max_repairs)
         self.instructions = instructions.strip()
@@ -126,7 +128,8 @@ class Translator:
 
     # --- 全体の流れ ----------------------------------------------------------
 
-    def run(self, items: list[Item]) -> Summary:
+    def run(self, items: list[Item], fresh: bool = False) -> Summary:
+        """fresh は1からの翻訳し直し。今の訳を用語集の元にしない。"""
         groups: dict[tuple, list[Item]] = {}
         for item in items:
             if item.kind != EMPTY:
@@ -140,7 +143,10 @@ class Translator:
         rest = [g for g in unique if g[0].kind not in (NOUN, CODE)]
         scripts = [g for g in unique if g[0].kind == CODE]
         try:
-            self._build_glossary()
+            if fresh:
+                self.glossary = dict(self.user_glossary)
+            else:
+                self._build_glossary()
             self._phase(self._batches(nouns))
             self._build_glossary()
             self._phase(self._batches(rest) + [[g] for g in scripts])
@@ -185,7 +191,7 @@ class Translator:
         size = 0
         for g in groups:
             n = len(g[0].source)
-            if current and (size + n > self.batch_chars or len(current) >= MAX_BATCH_ITEMS):
+            if current and (size + n > self.batch_chars or len(current) >= self.batch_size):
                 out.append(current)
                 current, size = [], 0
             current.append(g)

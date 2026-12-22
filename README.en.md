@@ -20,7 +20,19 @@ with "表示言語 / Language" at the top of the **Settings** tab (takes effect 
    "Fetch models", pick a model, then "Save and load".
 3. In **Translate**, select a few rows and press "Translate selected" to check quality and cost.
 4. "Apply" writes into the mod. Restart the game and check the text and `Log.txt`.
-5. If all is well, use "Translate what's needed" for the rest.
+5. If all is well, use "Translate what's needed" for the rest. "Translate everything" retranslates every entry from
+   scratch, including existing and hand-edited translations.
+
+### Speed (Settings, "Translation")
+
+| Option | Default | Meaning |
+|--------|---------|---------|
+| Max parallel requests | 4 | Requests in flight at once |
+| RPM limit | Unlimited | Safety limit on requests per minute. Parallelism is lowered near the limit and sending waits once it is reached. It never raises parallelism |
+| Batch size | 40 | Maximum entries per request |
+| Max source characters per request | 3000 | An entry is never cut; a longer one is sent on its own |
+
+"Reset settings to defaults" resets the fields on screen (nothing is saved until "Save and load"; API keys are kept).
 
 The target language is read from the mod's `Ancient/Language/<iso>/Index.art`.
 The tool translates from English, so English cannot be the target.

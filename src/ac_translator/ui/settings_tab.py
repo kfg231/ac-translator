@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QLineEdit,
+    QMessageBox,
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
@@ -95,14 +96,20 @@ class SettingsTab(QWidget):
         trans = QGroupBox(T("翻訳"))
         form = QFormLayout(trans)
         self.concurrency = QSpinBox(minimum=1, maximum=32, value=settings.concurrency)
+        self.rpm = QSpinBox(minimum=0, maximum=100000, value=settings.rpm)
+        self.rpm.setSpecialValueText(T("無制限"))
+        self.rpm.setToolTip(T("上限に近づくと並列数を自動で下げます。大きくしても並列数は最大並列数を超えません"))
+        self.batch_size = QSpinBox(minimum=1, maximum=200, value=settings.batch_size)
         self.batch_chars = QSpinBox(minimum=200, maximum=40000, singleStep=500, value=settings.batch_chars)
         self.max_repairs = QSpinBox(minimum=0, maximum=10, value=settings.max_repairs)
         self.instructions = QPlainTextEdit(settings.instructions)
         self.instructions.setPlaceholderText(T("例: 説明文は「です・ます」調にする"))
         self.instructions.setMaximumHeight(90)
         self.instructions.setTabChangesFocus(True)
-        form.addRow(T("同時に送る数"), self.concurrency)
-        form.addRow(T("1回に送る原文の文字数"), self.batch_chars)
+        form.addRow(T("最大並列数"), self.concurrency)
+        form.addRow(T("RPM 上限(1分あたりのリクエスト数)"), self.rpm)
+        form.addRow(T("バッチサイズ(1回に送る最大項目数)"), self.batch_size)
+        form.addRow(T("1回に送る原文の最大文字数"), self.batch_chars)
         form.addRow(T("自動修正の回数"), self.max_repairs)
         form.addRow(T("追加の指示"), self.instructions)
         self.glossary = QTableWidget(0, 2)
@@ -129,7 +136,8 @@ class SettingsTab(QWidget):
         language_row.addRow("表示言語 / Language", self.ui_language)
         # 切り替え前後のどちらでも読めるように併記する
         self.language_note = QLabel(
-            "表示言語は、次に起動したときに切り替わります。\nThe language changes the next time you start the app."
+            "表示言語は、次に起動したときに切り替わります。保存して読み込みを押してください。\n"
+            'The language changes the next time you start the app. Press "Save and load".'
         )
         self.language_note.hide()
         # 起動時の設定と違う間だけ出す(保存後も、再起動するまで出し続ける)
@@ -145,7 +153,9 @@ class SettingsTab(QWidget):
         scroll.setWidget(content)
 
         self.save_button = QPushButton(T("保存して読み込み"))
+        self.reset_button = QPushButton(T("設定をデフォルトに戻す"))
         bottom = QHBoxLayout()
+        bottom.addWidget(self.reset_button)  # 保存と押し間違えないよう、反対側に置く
         bottom.addStretch(1)
         bottom.addWidget(self.save_button)
         layout = QVBoxLayout(self)
@@ -160,6 +170,7 @@ class SettingsTab(QWidget):
         self.fetch_button.clicked.connect(self._fetch_models)
         self.test_button.clicked.connect(self._test)
         self.save_button.clicked.connect(self.save)
+        self.reset_button.clicked.connect(self._reset)
         self.provider.currentIndexChanged.connect(self._load_key)
         self.base_url.editingFinished.connect(self._load_key)
         if not self.game.text():
@@ -198,7 +209,7 @@ class SettingsTab(QWidget):
     def _url(self) -> str:
         return normalize_base_url(self.base_url.text())
 
-    def client(self, cancel=None) -> Client:
+    def client(self, cancel=None, limiter=None) -> Client:
         """画面の現在の値で作る。"""
         return Client(
             self.provider.currentData(),
@@ -206,6 +217,7 @@ class SettingsTab(QWidget):
             self.api_key.text(),
             self.model.currentText().strip(),
             cancel=cancel,
+            limiter=limiter,
         )
 
     def _connect(self, label: str, call, done) -> None:
@@ -243,6 +255,41 @@ class SettingsTab(QWidget):
         if self._worker is not None:
             self._worker.wait()
 
+    def _reset(self) -> None:
+        answer = QMessageBox.question(
+            self,
+            T("設定をデフォルトに戻す"),
+            T("設定画面のすべての項目(フォルダ、接続、翻訳の設定、追加の指示、用語集)を初期値に戻します。\n保存済みの API キーは削除しません。「保存して読み込み」を押すまで保存されません。\n\n戻しますか?"),
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No,
+        )
+        if answer == QMessageBox.Yes:
+            self.show_defaults()
+
+    def show_defaults(self) -> None:
+        """画面の値だけを初期値にする。"""
+        d = Settings()
+        self.ui_language.setCurrentIndex(self.ui_language.findData(d.ui_language))
+        self.game.setText(d.game_dir)
+        self._detect()
+        self.mod.setCurrentText(d.mod_dir or self.mod.itemText(0))
+        self.api_key.setText("")  # setText は isModified を戻すので、保存済みキーを読み直せる
+        self.base_url.setText(d.base_url)
+        self.provider.setCurrentIndex(self.provider.findData(d.provider))
+        self.model.clear()
+        self.model.setCurrentText(d.model)
+        self._load_key()
+        self.concurrency.setValue(d.concurrency)
+        self.rpm.setValue(d.rpm)
+        self.batch_size.setValue(d.batch_size)
+        self.batch_chars.setValue(d.batch_chars)
+        self.max_repairs.setValue(d.max_repairs)
+        self.instructions.setPlainText(d.instructions)
+        self.glossary.setRowCount(0)
+        for en, tr in d.glossary:
+            self._add_term(en, tr)
+        self.status.setText(T("初期値に戻しました。反映するには「保存して読み込み」を押してください。"))
+
     def apply_to_settings(self) -> None:
         s = self.settings
         s.ui_language = self.ui_language.currentData()
@@ -252,6 +299,8 @@ class SettingsTab(QWidget):
         s.base_url = self.base_url.text().strip()
         s.model = self.model.currentText().strip()
         s.concurrency = self.concurrency.value()
+        s.rpm = self.rpm.value()
+        s.batch_size = self.batch_size.value()
         s.batch_chars = self.batch_chars.value()
         s.max_repairs = self.max_repairs.value()
         s.instructions = self.instructions.toPlainText()

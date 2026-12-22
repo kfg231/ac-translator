@@ -14,7 +14,8 @@ SRC = Path(__file__).parents[1] / "src/ac_translator"
 JA = re.compile("[\u3040-\u30ff\u4e00-\u9fff]")
 # 言語に関係なくそのまま出すもの
 ALWAYS_AS_IS = {"自動 / Auto", "日本語", "表示言語 / Language",
-                "表示言語は、次に起動したときに切り替わります。\nThe language changes the next time you start the app."}
+                "表示言語は、次に起動したときに切り替わります。保存して読み込みを押してください。\n"
+                'The language changes the next time you start the app. Press "Save and load".'}
 
 
 def _scan():

@@ -1,12 +1,14 @@
 """模擬サーバー(httpx.MockTransport)での確認。"""
 
 import json
+import threading
 
 import httpx
 import pytest
 
 from ac_translator.core.project import Item, Project
 from ac_translator.llm.client import Client, LLMError, normalize_base_url
+from ac_translator.llm.limiter import Limiter
 from ac_translator.llm.translate import Translator, context_of, place_of
 
 from conftest import CODE
@@ -221,3 +223,50 @@ def test_cancel_and_resume(dirs, store):
     todo = [i for i in again.items if i.state in ("untranslated", "new")]
     assert len(todo) == 4 - summary.done
     assert Translator(again, make(Server("openai"))).run(todo).done == len(todo)
+
+
+def test_limiter_lowers_concurrency_near_rpm():
+    now = [0.0]
+    limiter = Limiter(max_concurrency=4, rpm=20, clock=lambda: now[0])
+    seen = []
+    for _ in range(20):
+        with limiter.slot(threading.Event()) as granted:
+            assert granted
+        seen.append(limiter.limit())
+    # 残り4枠(上限の2割)を切ったら下がり、使い切ると 0
+    assert seen[:16] == [4] * 16
+    assert seen[16:] == [3, 2, 1, 0]
+    now[0] = 60.0
+    assert limiter.limit() == 4
+
+
+def test_limiter_never_exceeds_max_and_cancels():
+    limiter = Limiter(max_concurrency=2, rpm=1000)
+    assert limiter.limit() == 2
+    limiter.configure(2, 1)
+    cancel = threading.Event()
+    with limiter.slot(cancel) as first:
+        assert first
+    cancel.set()
+    with limiter.slot(cancel) as second:
+        assert not second
+
+
+def test_batch_size_and_fresh_glossary(dirs, store):
+    server = Server("openai")
+    project, _, _ = run(dirs, store, server, batch_size=1)
+    assert all(len(items) == 1 for items in server.items)
+
+    again = Server("openai")
+    Translator(project, make(again), batch_size=1).run(project.items, fresh=True)
+    first = json.loads(again.requests[0].content)["messages"][-1]["content"]
+    assert "Glossary:" not in first
+
+
+def test_long_text_is_never_split(dirs, store):
+    project = Project(*dirs, store).load()
+    translator = Translator(project, make(Server("openai")), batch_chars=200)
+    groups = [[Item("Text/a.loc", str(n), "TEXT", "hello " * n, None)] for n in (10, 100, 10)]
+    batches = translator._batches(groups)
+    # 上限を超える項目は、切らずに単独で送る
+    assert [[g[0].source for g in b] for b in batches] == [[g[0].source] for g in groups]

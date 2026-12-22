@@ -26,7 +26,9 @@ class Settings:
     provider: str = "openai"  # openai | anthropic
     base_url: str = ""
     model: str = ""
-    concurrency: int = 4
+    concurrency: int = 4  # 最大並列数
+    rpm: int = 0  # 1分あたりのリクエスト数の上限。0 は無制限
+    batch_size: int = 40  # 1回に送る最大項目数
     batch_chars: int = 3000
     max_repairs: int = 2
     instructions: str = ""
