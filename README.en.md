@@ -76,6 +76,19 @@ The current English text is saved per version every time the tool loads the game
 
 The script checks are simplified and do not guarantee that the script compiles in the game.
 
+## Updating the app
+
+> [!IMPORTANT]
+> **Do not delete the `data` folder if you want to keep your data.**
+> It holds your settings, translations and history, the English text of each version, and backups. Once deleted,
+> they cannot be recovered. Do not reinstall by deleting the whole app folder either.
+
+1. Close the app (copying the `data` folder somewhere else first is a safe precaution).
+2. Delete the `_internal` folder in the folder you use. **Keep the `data` folder.**
+3. Copy in the new `ACTranslator.exe` and `_internal`.
+
+Replacing only the exe may leave the app unable to start. Always replace `_internal` together with it.
+
 ## Data location
 
 `data\` inside the app folder (override with `ACTRANSLATOR_HOME`): `settings.json`, `translations.db`,
@@ -83,7 +96,6 @@ The script checks are simplified and do not guarantee that the script compiles i
 
 - Existing data in `%APPDATA%\ACTranslator\` is copied on first start (the original is kept).
 - Put the app in a writable folder (not under `Program Files`).
-- To update, keep `data\` and replace the other files.
 - API keys are stored in Windows Credential Manager, so they do not move with the folder.
 
 ## Development
