@@ -17,6 +17,7 @@ from .client import Cancelled, Client, LLMError, Truncated
 MAX_BATCH_ITEMS = 40
 ID_RETRIES = 2
 MAX_GLOSSARY = 60
+SHORT_WORDS = 3  # これ以下の語数の原文は意味が分かりにくいので、使われる場所を添える
 
 _BASE = """You translate in-game text of "Ancient Cities", a Stone Age (Mesolithic and Neolithic) \
 survival city-building game, from English into {language} (language code: {iso}).
@@ -25,7 +26,9 @@ Reply with one JSON object that maps each given id to its translation string, an
 {{"1": "...", "2": "..."}}
 Translate every id. Use JSON escapes (\\n) for line breaks. Never start a line with "#".
 Use natural, concise wording that fits game UI; keep labels about as short as the English. \
-Follow the glossary exactly when a term appears."""
+Follow the glossary when a term is used in the same sense.
+Some items have "context": the game file and key where the text is used. Use it only to pick the \
+right meaning (for example a skill name or an action); never translate or repeat it."""
 
 _RULES = {
     TEXT: """Type "text": translate the whole value. Keep printf specifiers such as %u, %lu and %ls \
@@ -57,6 +60,27 @@ class Summary:
     @property
     def processed(self) -> int:
         return self.done + self.review + self.failed
+
+
+def context_of(item: Item) -> str:
+    """短い原文にだけ、使われる場所を返す。"""
+    if item.kind not in (TEXT, NOUN):
+        return ""
+    lines = item.source.split("\n")
+    if item.kind == NOUN:
+        skip = enum_positions(lines)
+        lines = [line for i, line in enumerate(lines) if i not in skip][:1]
+    if len(" ".join(lines).split()) > SHORT_WORDS:
+        return ""
+    return f"{item.file} {item.key}"
+
+
+def place_of(item: Item) -> tuple[str, str] | None:
+    """同じ短い原文をまとめてよい範囲。分類(Entity/Trait など)とキーの種類が同じ場合。"""
+    if not context_of(item):
+        return None
+    names = [part for part in item.key.split("/") if not part.isdigit()]
+    return "/".join(item.file.split("/")[:2]), names[-1]
 
 
 def parse_reply(text: str) -> dict[str, str]:
@@ -105,7 +129,8 @@ class Translator:
         groups: dict[tuple, list[Item]] = {}
         for item in items:
             if item.kind != EMPTY:
-                groups.setdefault((item.kind, item.source, item.expected_lines), []).append(item)
+                key = (item.kind, item.source, item.expected_lines, place_of(item))
+                groups.setdefault(key, []).append(item)
         self._total = sum(len(g) for g in groups.values())
         self.progress(0, self._total)
 
@@ -225,6 +250,8 @@ class Translator:
 
     def _payload(self, item: Item) -> dict:
         p = {"type": item.kind, "text": item.source}
+        if context := context_of(item):
+            p["context"] = context
         if item.kind == NOUN:
             p["lines"] = item.expected_lines or len(item.source.split("\n"))
         return p

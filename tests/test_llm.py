@@ -5,9 +5,9 @@ import json
 import httpx
 import pytest
 
-from ac_translator.core.project import Project
+from ac_translator.core.project import Item, Project
 from ac_translator.llm.client import Client, LLMError, normalize_base_url
-from ac_translator.llm.translate import Translator
+from ac_translator.llm.translate import Translator, context_of, place_of
 
 from conftest import CODE
 
@@ -93,6 +93,26 @@ def test_translate_all(dirs, store, provider):
     assert items["./Left/Text"].state == "pending"
     # 名詞を先に訳して用語集にする
     assert server.items[0][0]["type"] == "noun"
+
+
+def test_context_only_for_short_text(dirs, store):
+    server = Server("openai")
+    run(dirs, store, server)
+    sent = {i["text"]: i for batch in server.items for i in batch}
+    assert sent["Hello"]["context"] == "GUI/Index ./Last"
+    assert sent["NEUTER\nCOUNTABLE\nwild boar\nwild boars"]["context"] == "GUI/Index ./Boar/Noun"
+    assert "context" not in sent[CODE]
+
+
+def test_context_splits_same_word_by_place():
+    def item(file, key, source="Crop"):
+        return Item(file, key, "text", source, None)
+
+    a = item("Entity/Attribute/Crop/Index", "./Localization/Name")
+    b = item("Entity/Trait/A/Index", "./Localization/Name/00")
+    c = item("Entity/Trait/B/Index", "./Localization/Name/01")
+    assert place_of(a) != place_of(b) == place_of(c)
+    assert context_of(item("x/y", "./z", "one two three four")) == ""
 
 
 def test_retry_429_and_missing_id(dirs, store):
