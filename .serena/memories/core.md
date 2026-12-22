@@ -12,6 +12,8 @@ Ancient Cities の翻訳modをLLMで翻訳する GUI (Python 3.13 + PySide6-Esse
 - 追加の JSON(Settings.extra_body、入力した文字列のまま保存)は llm/client.py の parse_extra_body で検査し、生成リクエストの本文にだけ足す(モデル一覧には足さない)。接続の設定なのでデフォルトに戻しても残す
 - ui: main_window items diff_tab settings_tab dialogs workers
 
+- ポータブル版: データはアプリのフォルダ内の data/(ソース実行はリポジトリ直下)。保存先は settings.data_dir、旧 %APPDATA% からのコピーは prepare_data_dir。dist/ACTranslator/data があると spec がビルドを止める
+
 ## 守ること
 - ゲーム本体には書き込まない。実modでの確認はコピーに対して行う。
 - .loc は「読んでそのまま書く」がバイト一致。str.splitlines は使わない。
