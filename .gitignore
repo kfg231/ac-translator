@@ -3,6 +3,8 @@ __pycache__/
 .venv/
 build/
 dist/
+/data/
+/data.tmp/
 *.spec.bak
 .pytest_cache/
 .env

@@ -4,18 +4,44 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
+import sys
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
 APP_NAME = "ACTranslator"
 
 
+def app_dir() -> Path:
+    """exe のあるフォルダ。ソースから実行するときはリポジトリのルート。"""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parents[2]
+
+
 def data_dir() -> Path:
     override = os.environ.get("ACTRANSLATOR_HOME")
     if override:
         return Path(override)
+    return app_dir() / "data"
+
+
+def legacy_data_dir() -> Path:
+    """ポータブル版にする前の保存先。"""
     base = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
     return Path(base) / APP_NAME
+
+
+def prepare_data_dir() -> None:
+    """保存先を作る。初回は以前の保存先からコピーする(元は残す)。"""
+    new, old = data_dir(), legacy_data_dir()
+    if not new.exists() and not os.environ.get("ACTRANSLATOR_HOME") and old.is_dir():
+        # 途中で失敗しても中途半端なデータを使わないよう、別名にコピーしてから改名する
+        tmp = new.with_name(new.name + ".tmp")
+        shutil.rmtree(tmp, ignore_errors=True)
+        shutil.copytree(old, tmp)
+        tmp.rename(new)
+    new.mkdir(parents=True, exist_ok=True)
 
 
 @dataclass

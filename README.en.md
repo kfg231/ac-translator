@@ -78,8 +78,13 @@ The script checks are simplified and do not guarantee that the script compiles i
 
 ## Data location
 
-`%APPDATA%\ACTranslator\` (override with `ACTRANSLATOR_HOME`): `settings.json`, `translations.db`,
-`snapshots\`, `backups\`. API keys are stored in Windows Credential Manager.
+`data\` inside the app folder (override with `ACTRANSLATOR_HOME`): `settings.json`, `translations.db`,
+`snapshots\`, `backups\`. When run from source it is `data\` in the repository root.
+
+- Existing data in `%APPDATA%\ACTranslator\` is copied on first start (the original is kept).
+- Put the app in a writable folder (not under `Program Files`).
+- To update, keep `data\` and replace the other files.
+- API keys are stored in Windows Credential Manager, so they do not move with the folder.
 
 ## Development
 

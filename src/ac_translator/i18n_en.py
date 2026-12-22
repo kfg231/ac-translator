@@ -1,6 +1,8 @@
 """日本語の原文 → 英語。"""
 
 EN: dict[str, str] = {
+    "データの保存先を用意できません。書き込めるフォルダにアプリを置いてください。\n{0}\n{1}":
+        "Cannot prepare the data folder. Put the app in a writable folder.\n{0}\n{1}",
     # 適用と復元
     "modフォルダの外には書き込みません: {0}": "Refusing to write outside the mod folder: {0}",
     "ゲーム本体のフォルダには書き込みません: {0}": "Refusing to write into the game folder: {0}",
