@@ -1,0 +1,27 @@
+[project]
+name = "ac-translator"
+version = "0.1.0"
+description = "Ancient Cities の翻訳modをLLMで翻訳するGUIツール"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "PySide6-Essentials>=6.8",
+    "httpx>=0.28",
+    "keyring>=25",
+]
+
+[project.scripts]
+ac-translator = "ac_translator.__main__:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "pyinstaller>=6"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ac_translator"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
