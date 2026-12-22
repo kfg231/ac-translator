@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import threading
+import unicodedata
 
 import httpx
 from ..i18n import T
@@ -34,12 +35,40 @@ class Cancelled(Exception):
     pass
 
 
+_LOCAL_HOST = re.compile(
+    r"(localhost|127(\.\d+){3}|0\.0\.0\.0|10(\.\d+){3}|192\.168(\.\d+){2}|172\.(1[6-9]|2\d|3[01])(\.\d+){2}"
+    r"|\[::1\]|[^/:]+\.local)(:\d+)?"
+)
+_VERSION = r"v\d+[a-z]*"
+
+
 def normalize_base_url(url: str) -> str:
-    url = url.strip().rstrip("/")
-    url = re.sub(r"/(chat/completions|messages|models)$", "", url)
-    if url and not re.search(r"/v\d+[a-z]*(/|$)", url):
-        url += "/v1"
-    return url
+    """貼り付けや入力の揺れを吸収して、末尾がバージョン付きの Base URL にする。"""
+    url = unicodedata.normalize("NFKC", url)  # 全角の英数字と記号
+    url = re.sub(r"\s+", "", url).replace("\\", "/")
+    url = url.strip("\"'`<>()「」“”‘’、。,.;")
+    url = re.split(r"[?#]", url)[0]
+    if not url:
+        return ""
+    # "https//" "http:/" のような打ち間違いも直す
+    url = re.sub(r"^(https?)(?::/*|//+)", lambda m: m[1].lower() + "://", url, flags=re.I)
+    scheme, sep, rest = url.partition("://")
+    if not sep:
+        scheme, rest = "", url.lstrip("/")
+    host, _, path = rest.partition("/")
+    host = host.lower()
+    scheme = scheme or ("http" if _LOCAL_HOST.fullmatch(host) else "https")
+    path = re.sub(r"/{2,}", "/", "/" + path).rstrip("/")
+    if host.endswith(":11434"):  # Ollama の独自APIのURLは、OpenAI 互換の /v1 に直す
+        path = re.sub(r"^/api(/(chat|generate|tags))?$", "", path, flags=re.I)
+    # エンドポイントまで貼り付けた場合は取り除く
+    path = re.sub(r"(/(chat/completions|completions|messages|responses|embeddings|models))+$", "", path, flags=re.I)
+    path = re.sub(rf"(/{_VERSION})/chat$", r"\1", path, flags=re.I)
+    path = re.sub(rf"/{_VERSION}(?=/|$)", lambda m: m[0].lower(), path, flags=re.I)
+    path = re.sub(rf"(/{_VERSION})(\1)+(?=/|$)", r"\1", path)  # /v1/v1
+    if not re.search(rf"/{_VERSION}(/|$)", path):
+        path += "/v1"
+    return f"{scheme}://{host}{path}"
 
 
 class Client:

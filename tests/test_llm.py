@@ -74,6 +74,36 @@ def test_base_url():
     assert normalize_base_url("https://g.co/v1beta/openai") == "https://g.co/v1beta/openai"
 
 
+@pytest.mark.parametrize("given,expected", [
+    ("", ""),
+    ("  ", ""),
+    ("api.openai.com", "https://api.openai.com/v1"),
+    ("API.OpenAI.com/V1/", "https://api.openai.com/v1"),
+    ("HTTPS://api.openai.com/v1", "https://api.openai.com/v1"),
+    ("https//api.openai.com", "https://api.openai.com/v1"),
+    ("http:/x.ai", "http://x.ai/v1"),
+    ("ｈｔｔｐｓ：／／ｘ．ａｉ／ｖ１　", "https://x.ai/v1"),
+    ('"https://x.ai/v1"', "https://x.ai/v1"),
+    ("<https://x.ai/v1>。", "https://x.ai/v1"),
+    ("https:\\\\x.ai\\v1", "https://x.ai/v1"),
+    ("https://x.ai//v1//models/", "https://x.ai/v1"),
+    ("https://x.ai/v1/v1", "https://x.ai/v1"),
+    ("https://x.ai/v1/chat", "https://x.ai/v1"),
+    ("https://x.ai/v1/responses?a=1#b", "https://x.ai/v1"),
+    ("https://openrouter.ai/api", "https://openrouter.ai/api/v1"),
+    ("https://g.co/v1beta/openai/chat/completions", "https://g.co/v1beta/openai"),
+    ("localhost:1234", "http://localhost:1234/v1"),
+    ("192.168.0.5:8000/v1", "http://192.168.0.5:8000/v1"),
+    ("http://localhost:11434/api/chat", "http://localhost:11434/v1"),
+    ("https://httpbin.org", "https://httpbin.org/v1"),
+    ("httpbin.org", "https://httpbin.org/v1"),
+    ("ftp://x.ai", "ftp://x.ai/v1"),
+])
+def test_base_url_variants(given, expected):
+    assert normalize_base_url(given) == expected
+    assert normalize_base_url(expected) == expected
+
+
 @pytest.mark.parametrize("provider,expected", [("openai", ["a"]), ("anthropic", ["a", "b"])])
 def test_models_and_auth(provider, expected):
     server = Server(provider)
