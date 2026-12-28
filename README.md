@@ -107,3 +107,7 @@ uv run pyinstaller --noconfirm --clean ac-translator.spec
 `tests/test_real_files.py` は、インストール済みのゲームを読み取り専用で使います。
 
 対象外: Workshop への公開、`Mod.zip` の直接編集、言語 mod の新規作成、`Language.h` の自動変更。
+
+## ライセンス
+
+[MIT License](LICENSE)

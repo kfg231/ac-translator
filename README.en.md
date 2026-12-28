@@ -110,3 +110,7 @@ UI strings are written in Japanese as `T("…")`; add the English text to `src/a
 
 Out of scope: publishing to the Workshop, editing `Mod.zip`, creating a new language mod,
 changing `Language.h` automatically.
+
+## License
+
+[MIT License](LICENSE)
