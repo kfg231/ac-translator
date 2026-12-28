@@ -9,8 +9,13 @@ Ancient Cities の翻訳 mod を、キーやコードを壊さずに LLM で翻�
 
 ## 起動
 
-- 配布版: `dist/ACTranslator/ACTranslator.exe`
-- 開発版: `uv sync` のあと `uv run ac-translator`
+1. [Releases](https://github.com/kfg231/ac-translator/releases/latest) から `ACTranslator-<版>-win64.zip` をダウンロードします。
+2. 書き込めるフォルダ(`Program Files` の下は不可)に展開します。
+3. `ACTranslator.exe` を実行します。`_internal` フォルダは exe と同じ場所に置いたままにしてください。
+
+Windows 用です。Python のインストールは要りません。exe には署名がないため、初回に「Windows によって PC が保護されました」と表示されることがあります。その場合は「詳細情報」→「実行」を選びます。
+
+ソースから実行する方法は[開発](#開発)を見てください。
 
 ## 使い方
 
@@ -100,6 +105,8 @@ API キーは Windows の資格情報マネージャーに保存します。
 ## 開発
 
 ```
+uv sync
+uv run ac-translator
 uv run pytest
 uv run pyinstaller --noconfirm --clean ac-translator.spec
 ```
@@ -111,3 +118,5 @@ uv run pyinstaller --noconfirm --clean ac-translator.spec
 ## ライセンス
 
 [MIT License](LICENSE)
+
+配布版に同梱している部品のライセンスは、展開したフォルダの `licenses\` にあります。

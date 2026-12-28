@@ -10,8 +10,14 @@ with "表示言語 / Language" at the top of the **Settings** tab (takes effect 
 
 ## Run
 
-- Packaged: `dist/ACTranslator/ACTranslator.exe`
-- From source: `uv sync`, then `uv run ac-translator`
+1. Download `ACTranslator-<version>-win64.zip` from [Releases](https://github.com/kfg231/ac-translator/releases/latest).
+2. Extract it to a writable folder (not under `Program Files`).
+3. Run `ACTranslator.exe`. Keep the `_internal` folder next to it.
+
+Windows only. Python is not required. The exe is not signed, so Windows may show "Windows protected your PC" the
+first time; choose "More info", then "Run anyway".
+
+To run from source, see [Development](#development).
 
 ## Usage
 
@@ -101,6 +107,8 @@ Replacing only the exe may leave the app unable to start. Always replace `_inter
 ## Development
 
 ```
+uv sync
+uv run ac-translator
 uv run pytest
 uv run pyinstaller --noconfirm --clean ac-translator.spec
 ```
@@ -114,3 +122,5 @@ changing `Language.h` automatically.
 ## License
 
 [MIT License](LICENSE)
+
+Licenses of the components bundled in the packaged build are in its `licenses\` folder.
