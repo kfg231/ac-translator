@@ -17,8 +17,6 @@ with "表示言語 / Language" at the top of the **Settings** tab (takes effect 
 Windows only. Python is not required. The exe is not signed, so Windows may show "Windows protected your PC" the
 first time; choose "More info", then "Run anyway".
 
-To run from source, see [Development](#development).
-
 ## Usage
 
 1. In **Settings**, check the game data folder (detected from Steam) and the translation mod.
@@ -55,8 +53,7 @@ Nothing is saved until "Save and load".
 
 "Delete all saved API keys" removes every key this app stored in Windows Credential Manager, for all servers.
 
-The target language is read from the mod's `Ancient/Language/<iso>/Index.art`.
-The tool translates from English, so English cannot be the target.
+The target language is detected from the mod. The tool translates from English, so English cannot be the target.
 
 ### After a game update
 
@@ -77,32 +74,26 @@ The current English text is saved per version every time the tool loads the game
 - A backup is made before writing; "Restore…" brings it back.
 - Files changed outside the app are not overwritten without asking.
 - Nothing is written into the game folder.
-- Keys are never written by the LLM. It receives short ids and values; for short strings (3 words or fewer)
-  it also receives the file and key as read-only context.
+- The LLM receives the source text with short numbers and never rewrites keys. For strings of 3 words or fewer,
+  the file name and key are also sent as context.
 
 The script checks are simplified and do not guarantee that the script compiles in the game.
 
-## Updating the app
+## Limitations
+
+The tool cannot publish to the Workshop, edit `Mod.zip`, create a new language mod, or change `Language.h`.
+
+## Data and updates
+
+Settings, translations and history, the English text of each version, and backups are stored in the `data` folder
+inside the app folder. API keys are stored in Windows Credential Manager, so copying the folder does not copy them.
 
 > [!IMPORTANT]
-> **Do not delete the `data` folder if you want to keep your data.**
-> It holds your settings, translations and history, the English text of each version, and backups. Once deleted,
-> they cannot be recovered. Do not reinstall by deleting the whole app folder either.
+> Do not delete the `data` folder when updating. It cannot be recovered.
 
-1. Close the app (copying the `data` folder somewhere else first is a safe precaution).
-2. Delete the `_internal` folder in the folder you use. **Keep the `data` folder.**
-3. Copy in the new `ACTranslator.exe` and `_internal`.
-
-Replacing only the exe may leave the app unable to start. Always replace `_internal` together with it.
-
-## Data location
-
-`data\` inside the app folder (override with `ACTRANSLATOR_HOME`): `settings.json`, `translations.db`,
-`snapshots\`, `backups\`. When run from source it is `data\` in the repository root.
-
-- Existing data in `%APPDATA%\ACTranslator\` is copied on first start (the original is kept).
-- Put the app in a writable folder (not under `Program Files`).
-- API keys are stored in Windows Credential Manager, so they do not move with the folder.
+1. Close the app.
+2. Delete the `_internal` folder in your current folder.
+3. Copy the contents of the new version into your current folder, overwriting.
 
 ## Development
 
@@ -112,12 +103,6 @@ uv run ac-translator
 uv run pytest
 uv run pyinstaller --noconfirm --clean ac-translator.spec
 ```
-
-UI strings are written in Japanese as `T("…")`; add the English text to `src/ac_translator/i18n_en.py`.
-`tests/test_i18n.py` fails if any string is missing.
-
-Out of scope: publishing to the Workshop, editing `Mod.zip`, creating a new language mod,
-changing `Language.h` automatically.
 
 ## License
 
